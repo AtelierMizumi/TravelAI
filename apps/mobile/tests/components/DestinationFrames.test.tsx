@@ -7,9 +7,7 @@ jest.mock('expo-router', () => ({
   router: { push: jest.fn() },
   useLocalSearchParams: () => ({}),
   usePathname: () => '/',
-  useFocusEffect: (cb: () => void | (() => void)) => {
-    React.useEffect(() => cb(), [cb]);
-  },
+  useFocusEffect: () => {},
 }));
 
 jest.mock('expo-image', () => {
