@@ -6,7 +6,10 @@ import com.travelai.backend.repository.PlaceRepository;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/places")
@@ -22,7 +25,35 @@ public class PlaceController {
 
     @GetMapping
     public List<Place> getAll() {
-        return repo.findAll();
+        return repo.findAll().stream()
+                .sorted(Comparator
+                        .comparing(Place::getHeroOrder, Comparator.nullsLast(Integer::compareTo))
+                        .thenComparing(Place::getId, Comparator.nullsLast(Long::compareTo)))
+                .toList();
+    }
+
+    @GetMapping("/provinces")
+    public List<Map<String, Object>> provinces() {
+        Map<String, List<Place>> grouped = new LinkedHashMap<>();
+        for (Place place : getAll()) {
+            String key = (place.getProvince() == null || place.getProvince().isBlank())
+                    ? "Khác"
+                    : place.getProvince().trim();
+            grouped.computeIfAbsent(key, ignored -> new java.util.ArrayList<>()).add(place);
+        }
+        return grouped.entrySet().stream().map(entry -> {
+            List<Place> list = entry.getValue();
+            Place lead = list.getFirst();
+            Map<String, Object> dto = new LinkedHashMap<>();
+            dto.put("province", entry.getKey());
+            dto.put("placeCount", list.size());
+            dto.put("heroOrder", lead.getHeroOrder());
+            dto.put("heroTagline", lead.getHeroTagline());
+            dto.put("heroAccent", lead.getHeroAccent());
+            dto.put("heroImageUrl", lead.getImageUrl());
+            dto.put("places", list);
+            return dto;
+        }).toList();
     }
 
     @GetMapping("/resolve")
@@ -41,8 +72,13 @@ public class PlaceController {
         return repo.findById(id).map(place -> {
             com.travelai.backend.catalog.SceneValidation.validate(request.getScenes());
             if (request.getScenes() != null) place.setScenes(request.getScenes());
-            place.setName(request.getName()); place.setDescription(request.getDescription()); place.setImageUrl(request.getImageUrl());
+            place.setName(request.getName());
+            place.setDescription(request.getDescription());
+            place.setImageUrl(request.getImageUrl());
             if (request.getProvince() != null) place.setProvince(request.getProvince());
+            place.setHeroOrder(request.getHeroOrder());
+            place.setHeroTagline(request.getHeroTagline());
+            place.setHeroAccent(request.getHeroAccent());
             return ResponseEntity.ok(repo.save(place));
         }).orElseGet(() -> ResponseEntity.notFound().build());
     }
