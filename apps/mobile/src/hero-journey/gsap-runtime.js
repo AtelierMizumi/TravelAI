@@ -11,13 +11,15 @@ export const ScrollTrigger = stPkg.ScrollTrigger || stPkg.default || stPkg;
 let registered = false;
 export function ensureGsapRegistered() {
   if (!registered && typeof window !== 'undefined') {
-    gsap.registerPlugin(ScrollTrigger);
     gsap.ticker.lagSmoothing(0);
-    if (typeof ScrollTrigger.config === 'function') {
-      ScrollTrigger.config({ ignoreMobileResize: true });
-    }
-    if (typeof ScrollTrigger.normalizeScroll === 'function') {
-      ScrollTrigger.normalizeScroll({ allowNestedScroll: true });
+    if (typeof document !== 'undefined' && document.documentElement) {
+      gsap.registerPlugin(ScrollTrigger);
+      if (typeof ScrollTrigger.config === 'function') {
+        ScrollTrigger.config({ ignoreMobileResize: true });
+      }
+      if (typeof ScrollTrigger.normalizeScroll === 'function') {
+        ScrollTrigger.normalizeScroll({ allowNestedScroll: true });
+      }
     }
     registered = true;
   }
