@@ -72,4 +72,70 @@ class PlaceControllerHeroIntegrationTest {
                 .andExpect(jsonPath("$.heroTagline").value("Phố cổ bên sông Hoài"))
                 .andExpect(jsonPath("$.heroAccent").value("#F2B863"));
     }
+
+    @Test
+    void rejectsOversizedHeroTaglineWith400() throws Exception {
+        String tooLong = "x".repeat(601);
+        String postBody = json.writeValueAsString(java.util.Map.of(
+                "name", "Synthetic Tagline Place " + UUID.randomUUID(),
+                "province", "Đà Nẵng",
+                "heroTagline", tooLong
+        ));
+        mvc.perform(post("/api/places")
+                        .header("Authorization", admin)
+                        .contentType("application/json")
+                        .content(postBody))
+                .andExpect(status().isBadRequest());
+
+        String validBody = json.writeValueAsString(java.util.Map.of(
+                "name", "Synthetic Valid Place " + UUID.randomUUID(),
+                "province", "Đà Nẵng"
+        ));
+        String created = mvc.perform(post("/api/places")
+                        .header("Authorization", admin)
+                        .contentType("application/json")
+                        .content(validBody))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long id = json.readTree(created).get("id").asLong();
+
+        mvc.perform(put("/api/places/" + id)
+                        .header("Authorization", admin)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(java.util.Map.of(
+                                "name", "Synthetic Valid Place",
+                                "heroTagline", tooLong
+                        ))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void rejectsInvalidOrOversizedHeroAccentWith400() throws Exception {
+        for (String badAccent : new String[]{"red", "#FFF", "#GGGGGG", "#123456" + "a".repeat(30)}) {
+            String postBody = json.writeValueAsString(java.util.Map.of(
+                    "name", "Synthetic Accent Place " + UUID.randomUUID(),
+                    "province", "Đà Nẵng",
+                    "heroAccent", badAccent
+            ));
+            mvc.perform(post("/api/places")
+                            .header("Authorization", admin)
+                            .contentType("application/json")
+                            .content(postBody))
+                    .andExpect(status().isBadRequest());
+        }
+
+        String created = mvc.perform(post("/api/places")
+                        .header("Authorization", admin)
+                        .contentType("application/json")
+                        .content("{\"name\":\"Synthetic Accent Update " + UUID.randomUUID() + "\",\"province\":\"Đà Nẵng\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long id = json.readTree(created).get("id").asLong();
+
+        mvc.perform(put("/api/places/" + id)
+                        .header("Authorization", admin)
+                        .contentType("application/json")
+                        .content("{\"name\":\"Synthetic Accent Update\",\"heroAccent\":\"not-a-hex\"}"))
+                .andExpect(status().isBadRequest());
+    }
 }
