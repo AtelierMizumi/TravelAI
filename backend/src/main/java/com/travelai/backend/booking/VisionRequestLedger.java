@@ -32,8 +32,26 @@ public class VisionRequestLedger {
         }
         // This transaction commits BEFORE provider I/O. The existing per-user
         // atomic upsert arbitrates the last quota slot across all AI consumers.
-        monetization.consumeAiQuota(actor);
+        var quota=monetization.consumeAiQuota(actor);
+        if(!Boolean.TRUE.equals(quota.get("unlimited"))) {
+            em.find(VisionAttempt.class,id).quotaRowId=actor.id()+":"+quota.get("usageDate");
+        }
         return null;
+    }
+    public String reserveChat(Actor actor) {
+        String id="chat-"+java.util.UUID.randomUUID();
+        reserve(actor,id,id);
+        return id;
+    }
+    public void refundChat(String id) {
+        var attempt=em.find(VisionAttempt.class,id,jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        if(attempt==null || attempt.responseStatus!=0) return;
+        if(attempt.quotaRowId!=null) {
+            int changed=em.createNativeQuery("UPDATE ai_daily_usage SET used_count=used_count-1 WHERE id=:id AND used_count>0")
+                    .setParameter("id",attempt.quotaRowId).executeUpdate();
+            if(changed!=1) throw new IllegalStateException("Missing reserved AI quota");
+        }
+        attempt.responseStatus=502;
     }
     public void complete(String id, Outcome outcome) {
         var attempt=em.find(VisionAttempt.class,id);

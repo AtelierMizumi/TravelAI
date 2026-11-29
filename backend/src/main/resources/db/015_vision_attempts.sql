@@ -4,5 +4,6 @@ CREATE TABLE IF NOT EXISTS vision_attempts (
     id VARCHAR(64) PRIMARY KEY,
     input_digest VARCHAR(64) NOT NULL,
     response_status INTEGER NOT NULL DEFAULT 0,
-    response_body TEXT
+    response_body TEXT,
+    quota_row_id VARCHAR(64)
 );

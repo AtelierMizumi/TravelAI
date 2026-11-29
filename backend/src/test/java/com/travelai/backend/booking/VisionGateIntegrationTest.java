@@ -29,6 +29,8 @@ class VisionGateIntegrationTest {
     static volatile int providerStatus = 200;
     static volatile int delayMs;
     static HttpServer provider;
+    static final AtomicInteger chatCalls = new AtomicInteger();
+    static volatile CountDownLatch chatEntered = new CountDownLatch(1), chatRelease = new CountDownLatch(1);
     static {
         try {
             provider = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -44,6 +46,12 @@ class VisionGateIntegrationTest {
                 try { exchange.sendResponseHeaders(providerStatus, data.length); exchange.getResponseBody().write(data); }
                 finally { exchange.close(); }
             });
+            provider.createContext("/v1beta/models/", exchange -> {
+                chatCalls.incrementAndGet(); chatEntered.countDown();
+                try { chatRelease.await(5,TimeUnit.SECONDS); } catch(InterruptedException e) { Thread.currentThread().interrupt(); }
+                byte[] body="{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Synthetic answer\"}]}}]}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(providerStatus,body.length);exchange.getResponseBody().write(body);exchange.close();
+            });
             provider.start();
         } catch (java.io.IOException e) { throw new ExceptionInInitializerError(e); }
     }
@@ -57,10 +65,13 @@ class VisionGateIntegrationTest {
     @Autowired UserRepository users;
     @Autowired SessionService sessions;
     @Autowired MonetizationService monetization;
+    @Autowired VisionRequestLedger ledger;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @Autowired com.fasterxml.jackson.databind.ObjectMapper json;
     SessionService.Actor actor;
     String token;
     @BeforeEach void setup() {
-        calls.set(0); delayMs=0; providerStatus=200;
+        calls.set(0); chatCalls.set(0); chatEntered=new CountDownLatch(1); chatRelease=new CountDownLatch(1); delayMs=0; providerStatus=200;
         var user = users.saveAndFlush(User.builder().name("Vision gate").email(UUID.randomUUID()+"@travelai.test")
                 .password("Password#12345").role("USER").status("active").build());
         actor = new SessionService.Actor(user.getId(), "USER");
@@ -137,6 +148,64 @@ class VisionGateIntegrationTest {
         token="Bearer "+sessions.login(user.getEmail(),"Password#12345").get("token");
         assertEquals(200,send(token,"admin-image"));
         assertEquals(1,calls.get()); assertEquals(0,monetization.getAiQuota(actor).get("usedToday"));
+    }
+    @Test void chatAndRecognitionCompeteAtomicallyForTheSameLastSlot() throws Exception {
+        for(int i=0;i<9;i++) monetization.consumeAiQuota(actor);
+        var controller=new com.travelai.backend.controller.AiController(json,"synthetic-test-key","gemini-test",ledger,
+                "http://127.0.0.1:"+provider.getAddress().getPort());
+        var chatMvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new com.travelai.backend.security.ApiErrors()).build();
+        var pool=Executors.newSingleThreadExecutor();
+        try {
+            var chat=pool.submit(()->chatMvc.perform(post("/api/ai/chat").requestAttr("travelai.actor",actor)
+                    .contentType("application/json").content("{\"messages\":[{\"role\":\"user\",\"text\":\"Travel suggestion\"}]}"))
+                    .andReturn().getResponse().getStatus());
+            assertTrue(chatEntered.await(3,TimeUnit.SECONDS),"Fake chat provider was not reached");
+            int recognitionStatus=send(token,"while-chat-in-flight");
+            chatRelease.countDown();
+            assertEquals(429,recognitionStatus,"Recognition must not dispatch while chat holds the last slot");
+            assertEquals(200,chat.get(5,TimeUnit.SECONDS));
+            assertEquals(0,calls.get());assertEquals(1,chatCalls.get());
+            assertEquals(10,monetization.getAiQuota(actor).get("usedToday"));
+        } finally {chatRelease.countDown();pool.shutdownNow();}
+    }
+    @Test void failedChatRefundsItsReservationOnlyOnceAndRateLimitDoesNotAdmit() throws Exception {
+        for(int i=0;i<9;i++) monetization.consumeAiQuota(actor);
+        providerStatus=503;
+        var controller=new com.travelai.backend.controller.AiController(json,"synthetic-test-key","gemini-test",ledger,
+                "http://127.0.0.1:"+provider.getAddress().getPort());
+        var chatMvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new com.travelai.backend.security.ApiErrors()).build();
+        var pool=Executors.newSingleThreadExecutor();
+        try {
+            var chat=pool.submit(()->chatMvc.perform(post("/api/ai/chat").requestAttr("travelai.actor",actor)
+                    .contentType("application/json").content("{\"messages\":[{\"role\":\"user\",\"text\":\"Travel suggestion\"}]}"))
+                    .andReturn().getResponse().getStatus());
+            assertTrue(chatEntered.await(3,TimeUnit.SECONDS));
+            assertEquals(10,monetization.getAiQuota(actor).get("usedToday"),"Chat must reserve before provider I/O");
+            chatRelease.countDown();assertEquals(502,chat.get(5,TimeUnit.SECONDS));
+            assertEquals(9,monetization.getAiQuota(actor).get("usedToday"));
+            chatMvc.perform(post("/api/ai/chat").requestAttr("travelai.actor",actor).contentType("application/json")
+                    .content("{\"messages\":[{\"role\":\"user\",\"text\":\"Retry\"}]}"))
+                    .andExpect(status().isTooManyRequests());
+            assertEquals(1,chatCalls.get());assertEquals(9,monetization.getAiQuota(actor).get("usedToday"));
+            String id=jdbc.queryForObject("select id from vision_attempts where quota_row_id like ? and response_status=502",String.class,actor.id()+":%");
+            providerStatus=200;assertEquals(200,send(token,"after-refund"));
+            org.springframework.test.util.ReflectionTestUtils.invokeMethod(ledger,"refundChat",id);
+            assertEquals(10,monetization.getAiQuota(actor).get("usedToday"),"Duplicate refund must not return another request's quota");
+        } finally {chatRelease.countDown();pool.shutdownNow();}
+    }
+    @Test void voiceCannotCallProviderWhenSharedQuotaIsExhausted() throws Exception {
+        for(int i=0;i<10;i++) monetization.consumeAiQuota(actor);
+        var controller=new com.travelai.backend.controller.AiController(json,"synthetic-test-key","gemini-test",ledger,
+                "http://127.0.0.1:"+provider.getAddress().getPort());
+        var chatMvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new com.travelai.backend.security.ApiErrors()).build();
+        byte[] webm={0x1a,0x45,(byte)0xdf,(byte)0xa3,0,0,0,0,0,0,0,0};
+        String audio="VOICE_V1|audio/webm|"+Base64.getEncoder().encodeToString(webm);
+        chatMvc.perform(post("/api/ai/voice").requestAttr("travelai.actor",actor).contentType("application/json")
+                .content(json.writeValueAsString(Map.of("audio",audio)))).andExpect(status().isTooManyRequests());
+        assertEquals(0,chatCalls.get());assertEquals(0,calls.get());assertEquals(10,monetization.getAiQuota(actor).get("usedToday"));
     }
     @Test void providerFailureIsChargedOnceAndSameKeyDoesNotRetry() throws Exception {
         providerStatus=503;
