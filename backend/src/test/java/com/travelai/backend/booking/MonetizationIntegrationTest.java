@@ -126,6 +126,47 @@ class MonetizationIntegrationTest {
         return UUID.randomUUID().toString();
     }
 
+    @Test
+    void monetizationPurchaseKeysRejectInvalidBoundsWithoutMutation() throws Exception {
+        for(String path:List.of("/api/monetization/subscriptions/purchase","/api/monetization/ads/purchase")) {
+            var payload=path.contains("subscriptions")
+                    ? Map.of("planCode","VIP","cardId",card.get("cardId"),"testCvv",card.get("testCvv"),"confirmed",true)
+                    : Map.of("packageCode","SPOTLIGHT","targetKind","TOUR","targetId",activeTour.getId(),"cardId",card.get("cardId"),"testCvv",card.get("testCvv"),"confirmed",true);
+            for(String invalidKey:List.of("   ","k".repeat(129))) {
+                String before=bookingState();
+                mvc.perform(post(path).header("Authorization",travelerBearer).header("Idempotency-Key",invalidKey)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(payload)))
+                        .andExpect(status().isBadRequest()).andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                        .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("Idempotency-Key")));
+                assertEquals(before,bookingState());
+            }
+        }
+    }
+
+    @Test
+    void monetizationAdTargetsAndTextValidationUseRealTransactions() throws Exception {
+        mvc.perform(get("/api/monetization/catalog")).andExpect(status().isOk());
+        for(long target:List.of(0L,-1L)) {
+            String before=bookingState();
+            mvc.perform(post("/api/monetization/ads/purchase").header("Authorization",travelerBearer).header("Idempotency-Key",key())
+                    .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("packageCode","SPOTLIGHT","targetKind","TOUR",
+                            "targetId",target,"cardId",card.get("cardId"),"testCvv",card.get("testCvv"),"confirmed",true))))
+                    .andExpect(status().isBadRequest());
+            assertEquals(before,bookingState());
+        }
+        for(String path:List.of("/api/admin/monetization/plans/VIP","/api/admin/monetization/packages/SPOTLIGHT")) {
+            String before=bookingState();
+            mvc.perform(put(path).header("Authorization",adminBearer).contentType(MediaType.APPLICATION_JSON)
+                    .content(json.writeValueAsString(Map.of("name","Should roll back","description","D".repeat(1001)))))
+                    .andExpect(status().isBadRequest());
+            assertEquals(before,bookingState(),"Invalid description must roll back preceding name change");
+        }
+        mvc.perform(post("/api/monetization/ads/purchase").header("Authorization",travelerBearer).header("Idempotency-Key",key())
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("packageCode","SPOTLIGHT","targetKind","TOUR",
+                        "targetId",activeTour.getId(),"headline","Safe"+(char)7+" headline","cardId",card.get("cardId"),"testCvv",card.get("testCvv"),"confirmed",true))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.headline").value("Safe headline"));
+    }
+
     @Test void freeRescheduleKeepsInitialPaidBasisWhenCatalogChanges() { checkHistoricalFee("FREE",500_000L,100_000L); }
     @Test void plusRescheduleKeepsDiscountedInitialPaidBasisWhenCatalogChanges() { checkHistoricalFee("PLUS",475_000L,95_000L); }
     @Test void vipSecondRescheduleKeepsInitialPaidBasisAndPaymentHistory() { checkHistoricalFee("VIP",450_000L,90_000L); }

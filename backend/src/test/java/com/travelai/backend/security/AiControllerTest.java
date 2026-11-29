@@ -1,7 +1,7 @@
 package com.travelai.backend.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.travelai.backend.booking.MonetizationService;
+import com.travelai.backend.booking.VisionRequestLedger;
 import com.travelai.backend.controller.AiController;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -16,8 +16,8 @@ import static org.mockito.Mockito.verify;
 
 class AiControllerTest {
     @Test void missingKeyAndInvalidInputDoNotInventResponses() {
-        MonetizationService monetization = Mockito.mock(MonetizationService.class);
-        AiController controller = new AiController(new ObjectMapper(), "", "gemini-3.5-flash-lite", monetization);
+        VisionRequestLedger ledger = Mockito.mock(VisionRequestLedger.class);
+        AiController controller = new AiController(new ObjectMapper(), "", "gemini-3.5-flash-lite", ledger, "http://127.0.0.1:1");
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setAttribute("travelai.actor", new SessionService.Actor(7, "USER"));
         var valid = new AiController.ChatInput(List.of(new AiController.Turn("user", "Tìm tour")));
@@ -29,7 +29,7 @@ class AiControllerTest {
         var voice = new AiController.VoiceInput("VOICE_V1|audio/webm|"+Base64.getEncoder().encodeToString(fakeWebm));
         assertEquals(503, assertThrows(ResponseStatusException.class, () -> controller.voice(voice, request)).getStatusCode().value());
         // Failed or misconfigured AI requests must NEVER consume the user's daily free quota
-        verify(monetization, never()).consumeAiQuota(any());
+        verify(ledger, never()).reserveChat(any());
     }
 
     @Test void rateLimitAndUpstreamErrorsDoNotConsumeQuotaWhileSuccessConsumesOnce() throws Exception {
@@ -49,32 +49,35 @@ class AiControllerTest {
         });
         fakeGemini.start();
         try {
-            MonetizationService monetization = Mockito.mock(MonetizationService.class);
+            VisionRequestLedger ledger = Mockito.mock(VisionRequestLedger.class);
             AiController controller = new AiController(
                     new ObjectMapper(),
                     "synthetic-test-key",
                     "gemini-3.5-flash-lite",
-                    monetization,
+                    ledger,
                     "http://127.0.0.1:" + fakeGemini.getAddress().getPort()
             );
             var input = new AiController.ChatInput(List.of(new AiController.Turn("user", "Gợi ý lịch trình")));
 
-            // 1. Upstream 500 -> 502 Bad Gateway, must NOT consume quota
+            Mockito.when(ledger.reserveChat(any())).thenReturn("synthetic-reservation");
+            // Controller delegates failure refund; real database semantics are covered in VisionGateIntegrationTest.
+            // 1. Upstream 500 -> 502 Bad Gateway, releases the admitted reservation
             MockHttpServletRequest reqUser1 = new MockHttpServletRequest();
             reqUser1.setAttribute("travelai.actor", new SessionService.Actor(101, "USER"));
             assertEquals(502, assertThrows(ResponseStatusException.class, () -> controller.chat(input, reqUser1)).getStatusCode().value());
-            verify(monetization, never()).consumeAiQuota(any());
+            verify(ledger, Mockito.times(1)).refundChat("synthetic-reservation");
 
             // 2. Immediate retry within 2s -> 429 Too Many Requests, must NOT consume quota
             assertEquals(429, assertThrows(ResponseStatusException.class, () -> controller.chat(input, reqUser1)).getStatusCode().value());
-            verify(monetization, never()).consumeAiQuota(any());
+            verify(ledger, Mockito.times(1)).refundChat("synthetic-reservation");
 
             // 3. Upstream 200 for another user -> consumes quota exactly once
             statusToReturn.set(200);
             MockHttpServletRequest reqUser2 = new MockHttpServletRequest();
             reqUser2.setAttribute("travelai.actor", new SessionService.Actor(202, "USER"));
             assertEquals("Xin chào Đà Nẵng", controller.chat(input, reqUser2).get("answer"));
-            verify(monetization, Mockito.times(1)).consumeAiQuota(any());
+            verify(ledger, Mockito.times(2)).reserveChat(any());
+            verify(ledger, Mockito.times(1)).complete("synthetic-reservation", new VisionRequestLedger.Outcome(200, null));
         } finally {
             fakeGemini.stop(0);
         }

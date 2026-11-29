@@ -346,23 +346,6 @@ public class MonetizationService {
         return quotaSnapshot(actor, current, now);
     }
 
-    @Transactional(readOnly = true)
-    public void assertAiQuotaAvailable(SessionService.Actor actor) {
-        Instant now = clock.instant();
-        UserSubscription current = findActiveSubscription(actor.id(), now);
-        if (actor.admin() || (current != null && current.unlimitedAi)) {
-            return;
-        }
-        LocalDate today = LocalDate.ofInstant(now, VIETNAM);
-        AiDailyUsage usage = em.find(AiDailyUsage.class, actor.id() + ":" + today);
-        if (usage != null && usage.usedCount >= FREE_DAILY_AI_LIMIT) {
-            throw new ResponseStatusException(
-                    HttpStatus.TOO_MANY_REQUESTS,
-                    "Bạn đã dùng hết " + FREE_DAILY_AI_LIMIT + " lượt AI miễn phí hôm nay. Nâng cấp gói TravelAI Plus hoặc Explorer VIP để mở không giới hạn."
-            );
-        }
-    }
-
     public Map<String, Object> consumeAiQuota(SessionService.Actor actor) {
         Instant now = clock.instant();
         UserSubscription current = findActiveSubscription(actor.id(), now);
@@ -405,6 +388,7 @@ public class MonetizationService {
         map.put("badge", null);
         map.put("unlimited", false);
         map.put("usedToday", used);
+        map.put("usageDate", today.toString());
         map.put("dailyLimit", FREE_DAILY_AI_LIMIT);
         map.put("remaining", Math.max(0, FREE_DAILY_AI_LIMIT - used));
         return map;
