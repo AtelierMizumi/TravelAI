@@ -1,0 +1,443 @@
+/* =====================================================================
+   SCOPED STYLES FOR SHARED <DestinationFrames> (hero & page modes)
+   All selectors use .hj-* prefix so global routes stay unaffected.
+   ===================================================================== */
+.hj-root {
+  --hero-accent: #C8643C;
+  --hero-bg: #FBF5E8;
+  --hero-surface: rgba(255, 253, 248, 0.94);
+  --hero-ink: #2B2118;
+  --hero-ink-muted: #6E5D4F;
+  --hero-border: rgba(180, 152, 112, 0.36);
+  --hero-frame-bg: #FFFDF8;
+  --hero-frame-border: rgba(180, 152, 112, 0.35);
+  --hero-frame-ink: #2B2118;
+  --hero-frame-photo-bg: #EFE6D4;
+  --hero-frame-pin: #C99B53;
+  --hero-scrim: linear-gradient(180deg, rgba(20, 14, 10, 0.42) 0%, rgba(20, 14, 10, 0.54) 100%);
+  position: relative;
+  width: 100%;
+  color: var(--hero-ink);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  isolation: isolate;
+}
+
+[data-theme="dark"] .hj-root {
+  --hero-bg: #141B19;
+  --hero-surface: rgba(26, 35, 33, 0.95);
+  --hero-ink: #FBF4E6;
+  --hero-ink-muted: #C2B6A3;
+  --hero-border: rgba(242, 184, 99, 0.28);
+  --hero-frame-bg: #222C29;
+  --hero-frame-border: rgba(242, 184, 99, 0.42);
+  --hero-frame-ink: #FBF4E6;
+  --hero-frame-photo-bg: #121817;
+  --hero-frame-pin: #F2B863;
+}
+
+.hj-stage {
+  position: relative;
+  width: 100%;
+  min-height: 100dvh;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--hero-bg);
+}
+
+.hj-root--page .hj-stage,
+.hj-stage--page {
+  min-height: 82dvh;
+  border-radius: 20px;
+}
+
+.hj-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.hj-bg__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.hj-bg__scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--hero-scrim);
+}
+
+.hj-frames-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 3;
+  display: block;
+}
+
+.hj-rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: min(26vw, 280px);
+  z-index: 4;
+  pointer-events: none;
+}
+
+.hj-rail--left {
+  left: 0;
+}
+
+.hj-rail--right {
+  right: 0;
+}
+
+.hj-rail__a11y {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.hj-rail-a11y__btn {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 120px;
+  height: 140px;
+  opacity: 0;
+  pointer-events: none;
+  background: transparent;
+  border: 0;
+}
+
+.hj-rail-a11y__btn:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+  outline: 2px solid var(--hero-accent);
+  border-radius: 12px;
+  color: #FFFDF8;
+  background: rgba(20, 14, 10, 0.78);
+}
+
+.hj-rail__flat {
+  display: none;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  height: 100%;
+  padding: 28px 18px;
+  pointer-events: auto;
+}
+
+.hj-flat-mode .hj-rail__flat {
+  display: flex;
+}
+
+.hj-pframe {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--hero-frame-border);
+  background: var(--hero-frame-bg);
+  color: var(--hero-frame-ink);
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgba(15, 10, 6, 0.24);
+  transition: transform 0.28s ease, opacity 0.28s ease, filter 0.28s ease;
+}
+
+.hj-pframe:hover {
+  transform: translateY(-4px) scale(1.02);
+}
+
+.hj-has-selection .hj-pframe:not(.is-on) {
+  opacity: 0.45;
+  filter: blur(1.5px);
+}
+
+.hj-pframe.is-on {
+  transform: scale(1.06);
+  z-index: 6;
+  outline: 2px solid var(--hero-accent);
+}
+
+.hj-pframe__pin {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--hero-frame-pin);
+}
+
+.hj-pframe__tag {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  background: #FEF3C7;
+  color: #92400E;
+}
+
+.hj-pframe__img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--hero-frame-photo-bg);
+  display: block;
+}
+
+.hj-pframe__img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.hj-pframe__cap {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.hj-center {
+  position: relative;
+  z-index: 2;
+  max-width: min(560px, 52vw);
+  text-align: center;
+  color: #FFFDF8;
+  padding: 24px 16px;
+}
+
+.hj-userbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  margin-bottom: 12px;
+  border-radius: 999px;
+  background: rgba(20, 14, 10, 0.54);
+  border: 1px solid rgba(255, 248, 232, 0.24);
+  font-size: 13px;
+}
+
+.hj-kicker {
+  margin: 0 0 8px;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #F8DFB4;
+}
+
+.hj-title {
+  position: relative;
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(2.1rem, 5vw, 4.4rem);
+  line-height: 1.05;
+  color: #FFFDF8;
+}
+
+.hj-title-lit {
+  position: absolute;
+  inset: 0;
+  color: var(--hero-accent);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hj-sub {
+  margin: 12px auto 0;
+  max-width: 44ch;
+  font-size: 15px;
+  line-height: 1.55;
+  color: rgba(255, 251, 242, 0.9);
+}
+
+.hj-stage-nav {
+  margin-top: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.hj-stage-nav__dot {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 251, 242, 0.34);
+  background: rgba(20, 14, 10, 0.42);
+  color: #FFFDF8;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hj-stage-nav__dot.is-active {
+  background: var(--hero-accent);
+  border-color: var(--hero-accent);
+}
+
+.hj-card {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  width: min(460px, calc(100vw - 32px));
+  z-index: 12;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: var(--hero-surface);
+  color: var(--hero-ink);
+  border: 1px solid var(--hero-border);
+  box-shadow: 0 20px 50px rgba(12, 8, 5, 0.34);
+}
+
+.hj-root--page .hj-card {
+  position: absolute;
+}
+
+.hj-card__close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--hero-border);
+  background: transparent;
+  color: var(--hero-ink);
+  cursor: pointer;
+}
+
+.hj-card__kicker {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--hero-accent);
+  font-weight: 700;
+}
+
+.hj-card__title {
+  margin: 4px 0 6px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 20px;
+}
+
+.hj-card__short {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--hero-ink-muted);
+}
+
+.hj-card__meta {
+  margin: 0 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.hj-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hj-btn {
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--hero-border);
+  background: transparent;
+  color: var(--hero-ink);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hj-btn--primary {
+  background: var(--hero-accent);
+  border-color: var(--hero-accent);
+  color: #FFFDF8;
+}
+
+.hj-mrails {
+  display: none;
+  position: relative;
+  z-index: 4;
+  width: 100%;
+  padding: 0 12px 18px;
+  gap: 10px;
+  flex-direction: column;
+}
+
+.hj-mrail {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.hj-mframe {
+  flex: 0 0 132px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--hero-frame-border);
+  background: var(--hero-frame-bg);
+  color: var(--hero-frame-ink);
+  cursor: pointer;
+}
+
+.hj-mframe.is-on {
+  outline: 2px solid var(--hero-accent);
+}
+
+.hj-mframe__img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 6px;
+  overflow: hidden;
+  display: block;
+  background: var(--hero-frame-photo-bg);
+}
+
+.hj-mframe__img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.hj-mframe__cap {
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+
+@media (max-width: 767px) {
+  .hj-rail,
+  .hj-frames-canvas {
+    display: none;
+  }
+
+  .hj-center {
+    max-width: 92vw;
+  }
+
+  .hj-mrails {
+    display: flex;
+  }
+}
