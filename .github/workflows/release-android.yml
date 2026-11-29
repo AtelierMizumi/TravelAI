@@ -4,6 +4,10 @@ on:
   push:
     tags:
       - "v[0-9]+.[0-9]+.[0-9]+*"
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       bump:
@@ -33,12 +37,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-android-${{ github.ref }}
-  cancel-in-progress: false
+  group: release-android-${{ github.event_name == 'workflow_run' && 'main-preview' || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_run' }}
 
 jobs:
   prepare:
     name: Compute release version
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -47,15 +52,30 @@ jobs:
       tag: ${{ steps.ver.outputs.tag }}
       version_code: ${{ steps.ver.outputs.version_code }}
       prerelease: ${{ steps.ver.outputs.prerelease }}
+      target_sha: ${{ steps.ver.outputs.target_sha }}
+      skip_preview: ${{ steps.ver.outputs.skip_preview }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
 
       - name: Compute SemVer and Android versionCode
         id: ver
         run: |
-          if [[ "${{ github.event_name }}" == "push" && "${{ github.ref_type }}" == "tag" ]]; then
+          TARGET_SHA="${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}"
+          echo "target_sha=${TARGET_SHA}" >> "$GITHUB_OUTPUT"
+
+          if [[ "${{ github.event_name }}" == "workflow_run" ]]; then
+            if [[ -n "$(git tag --points-at "$TARGET_SHA" 'v[0-9]*')" ]]; then
+              echo "skip_preview=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "skip_preview=false" >> "$GITHUB_OUTPUT"
+            bash scripts/compute-release-version.sh preview "${TARGET_SHA::7}" >> "$GITHUB_OUTPUT"
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ github.event_name }}" == "push" && "${{ github.ref_type }}" == "tag" ]]; then
+            echo "skip_preview=false" >> "$GITHUB_OUTPUT"
             TAG_NAME="${GITHUB_REF_NAME}"
             PREV_TAG="$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | grep -v "^${TAG_NAME}$" | head -n 1 || true)"
             BASE_TAG="$PREV_TAG" bash scripts/compute-release-version.sh custom "$TAG_NAME" >> "$GITHUB_OUTPUT"
@@ -65,6 +85,7 @@ jobs:
               echo "prerelease=false" >> "$GITHUB_OUTPUT"
             fi
           else
+            echo "skip_preview=false" >> "$GITHUB_OUTPUT"
             bash scripts/compute-release-version.sh "${{ inputs.bump }}" "${{ inputs.custom_version }}" >> "$GITHUB_OUTPUT"
             echo "prerelease=${{ inputs.prerelease }}" >> "$GITHUB_OUTPUT"
           fi
@@ -82,6 +103,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: [prepare]
+    if: needs.prepare.outputs.skip_preview != 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     outputs:
       apk_name: ${{ steps.package.outputs.apk_name }}
       apk_sha256: ${{ steps.package.outputs.apk_sha256 }}
@@ -92,6 +114,8 @@ jobs:
       PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN || 'https://travelai.minhthuan.dev' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
 
       - uses: actions/setup-node@v4
         with:
@@ -120,7 +144,7 @@ jobs:
             echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/travelai-release.keystore"
             chmod 600 "$RUNNER_TEMP/travelai-release.keystore"
             echo "mode=release" >> "$GITHUB_OUTPUT"
-          elif [[ "${{ inputs.allow_debug_signing }}" == "true" ]]; then
+          elif [[ "${{ inputs.allow_debug_signing }}" == "true" || "${{ github.event_name }}" == "workflow_run" ]]; then
             echo "::warning::ANDROID_KEYSTORE_* secrets missing; falling back to debug keystore (sideload preview only)."
             echo "mode=debug" >> "$GITHUB_OUTPUT"
           else
@@ -134,7 +158,11 @@ jobs:
           npm ci --no-audit --no-fund
           npm run lint
           npm test
+          npm run test:components
           npx tsc --noEmit
+          if node -e "const s=require('./package.json').scripts||{}; process.exit(s['check:images']?0:1)"; then
+            npm run check:images
+          fi
 
       - name: Expo Android prebuild
         working-directory: apps/mobile
@@ -208,6 +236,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [prepare, build-android]
+    if: needs.prepare.outputs.skip_preview != 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     permissions:
       contents: write
     env:
@@ -216,6 +245,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
 
       - uses: actions/download-artifact@v4
@@ -226,6 +256,7 @@ jobs:
       - name: Generate release notes
         run: |
           TAG="${{ needs.prepare.outputs.tag }}"
+          TARGET_SHA="${{ needs.prepare.outputs.target_sha }}"
           PREV="${{ needs.prepare.outputs.previous_tag }}"
           APK_NAME="${{ needs.build-android.outputs.apk_name }}"
           APK_SHA256="${{ needs.build-android.outputs.apk_sha256 }}"
@@ -235,11 +266,16 @@ jobs:
           VERSION="${{ needs.prepare.outputs.version }}"
           VERSION_CODE="${{ needs.prepare.outputs.version_code }}"
 
+          COMPARE_REF="${TAG}"
+          if [[ "$TAG" == "android-preview" ]]; then
+            COMPARE_REF="${TARGET_SHA::7}"
+          fi
+
           if [[ -n "$PREV" ]]; then
-            COMMITS="$(git log --no-merges --pretty=format:'- %s (`%h`)' "${PREV}..HEAD")"
-            COMPARE_LINE="**Full Changelog:** https://github.com/${GITHUB_REPOSITORY}/compare/${PREV}...${TAG}"
+            COMMITS="$(git log --no-merges --pretty=format:'- %s (`%h`)' "${PREV}..${TARGET_SHA}")"
+            COMPARE_LINE="**Full Changelog:** https://github.com/${GITHUB_REPOSITORY}/compare/${PREV}...${COMPARE_REF}"
           else
-            COMMITS="$(git log --no-merges -n 20 --pretty=format:'- %s (`%h`)')"
+            COMMITS="$(git log --no-merges -n 20 --pretty=format:'- %s (`%h`)' "${TARGET_SHA}")"
             COMPARE_LINE=""
           fi
 
@@ -250,7 +286,7 @@ jobs:
           sed 's/^          //' <<EOF > "$RUNNER_TEMP/release-notes.md"
           ## TravelAI ${TAG} — Android Release APK
 
-          Built automatically by GitHub Actions from \`${GITHUB_SHA::7}\`, configured for **${PUBLIC_ORIGIN}**.
+          Built automatically by GitHub Actions from \`${TARGET_SHA::7}\`, configured for **${PUBLIC_ORIGIN}**.
 
           ### Changes
           ${COMMITS}
@@ -273,6 +309,7 @@ jobs:
       - name: Create or update GitHub Release
         run: |
           TAG="${{ needs.prepare.outputs.tag }}"
+          TARGET_SHA="${{ needs.prepare.outputs.target_sha }}"
           APK_FILE="$RUNNER_TEMP/release-assets/${{ needs.build-android.outputs.apk_name }}"
           SUM_FILE="$RUNNER_TEMP/release-assets/SHA256SUMS.txt"
           TITLE="TravelAI ${TAG} — Android Release APK"
@@ -286,10 +323,10 @@ jobs:
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK_FILE" "$SUM_FILE" --clobber
-            gh release edit "$TAG" --title "$TITLE" --notes-file "$RUNNER_TEMP/release-notes.md"
+            gh release edit "$TAG" --target "$TARGET_SHA" --title "$TITLE" --notes-file "$RUNNER_TEMP/release-notes.md" "${FLAGS[@]}"
           else
             gh release create "$TAG" "$APK_FILE" "$SUM_FILE" \
-              --target "$GITHUB_SHA" \
+              --target "$TARGET_SHA" \
               --title "$TITLE" \
               --notes-file "$RUNNER_TEMP/release-notes.md" \
               "${FLAGS[@]}"

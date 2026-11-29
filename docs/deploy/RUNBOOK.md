@@ -98,8 +98,9 @@ Optional repository variable: `PUBLIC_ORIGIN` (defaults to `https://travelai.min
 
 ### Triggering a Release
 
+- **Automatic rolling preview (`main` CI green):** when `CI` completes successfully on `main` (and `HEAD` is not already tagged with a SemVer tag), `Release Android APK` automatically builds the exact tested commit and updates the `android-preview` pre-release (`TravelAI-android-preview-android.apk`). Uses the release keystore when configured, or safely falls back to debug signing so `main` stays green without blocking.
 - **One-click SemVer bump (GitHub Actions -> Release Android APK -> Run workflow):**
   - Choose `bump`: `patch`, `minor`, `major`, or `custom` (with `custom_version`, e.g. `2.2.0`).
   - `scripts/compute-release-version.sh` computes the next SemVer tag and monotonic `versionCode = major * 10000 + minor * 100 + patch`.
-  - Runs lint, unit tests, TypeScript check, Expo Android prebuild, Gradle signed release APK build, `apksigner verify`, SHA-256 checksum, and publishes a GitHub Release with `TravelAI-v<version>-android.apk` + `SHA256SUMS.txt`.
-- **Tag push:** pushing any SemVer tag `vX.Y.Z` (or `vX.Y.Z-rc.1`) triggers the same pipeline automatically.
+  - Runs lint, unit tests, component tests, optional `check:images`, TypeScript check, Expo Android prebuild, Gradle signed release APK build, `apksigner verify`, SHA-256 checksum, and publishes a GitHub Release with `TravelAI-v<version>-android.apk` + `SHA256SUMS.txt`.
+- **Tag push:** pushing any SemVer tag `vX.Y.Z` (or `vX.Y.Z-rc.1`) triggers the same pipeline automatically (strictly requires `ANDROID_KEYSTORE_*` secrets).

@@ -59,8 +59,19 @@ out="$(run_case "" "minor")"
 assert_eq "no prior tag defaults 0.0.0 -> 0.1.0" "version=0.1.0" "$(echo "$out" | grep '^version=')"
 assert_eq "no prior tag version_code" "version_code=100" "$(echo "$out" | grep '^version_code=')"
 
+out="$(run_case "v2.1.0" "preview" "abc1234")"
+assert_eq "preview version" "version=2.1.1-preview.abc1234" "$(echo "$out" | grep '^version=')"
+assert_eq "preview tag" "tag=android-preview" "$(echo "$out" | grep '^tag=')"
+assert_eq "preview version_code" "version_code=20101" "$(echo "$out" | grep '^version_code=')"
+
+out="$(run_case "" "preview" "1234567")"
+assert_eq "preview no prior tag version" "version=0.0.1-preview.1234567" "$(echo "$out" | grep '^version=')"
+assert_eq "preview no prior tag version_code" "version_code=1" "$(echo "$out" | grep '^version_code=')"
+
 assert_fail "rejects invalid custom semver" env BASE_TAG="v2.1.0" bash "$SCRIPT" "custom" "not-a-version"
 assert_fail "rejects missing custom version" env BASE_TAG="v2.1.0" bash "$SCRIPT" "custom" ""
+assert_fail "rejects missing preview sha" env BASE_TAG="v2.1.0" bash "$SCRIPT" "preview" ""
+assert_fail "rejects invalid preview sha" env BASE_TAG="v2.1.0" bash "$SCRIPT" "preview" "../bad"
 assert_fail "rejects unknown bump type" env BASE_TAG="v2.1.0" bash "$SCRIPT" "nightly"
 
 exit "$FAIL"
