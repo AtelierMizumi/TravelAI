@@ -222,21 +222,41 @@ export function markHeroIntroSeen() {
   }
 }
 
-function placeMatchesDestination(place: Place, slug: string, province: string, key: string): boolean {
+function placeMatchesDestination(
+  place: Place,
+  preset: {
+    slug: string;
+    province: string;
+    key: string;
+    tourQuery?: string;
+    landmarks?: { id: string; name: string }[];
+  },
+): boolean {
   const normPlace = normalizeHeroText(`${place.name} ${place.province || ""} ${place.landmarkCode || ""}`);
   if (!normPlace) return false;
-  if (slug === "hoi-an") {
-    return normPlace.includes("hoi an") || normPlace.includes("chua cau");
+  const normKey = normalizeHeroText(preset.key);
+  const normSlug = normalizeHeroText(preset.slug);
+  const normTourQuery = normalizeHeroText(preset.tourQuery || "");
+  const normProv = normalizeHeroText(preset.province);
+
+  if (normKey && normPlace.includes(normKey)) return true;
+  if (normSlug && normPlace.includes(normSlug)) return true;
+  if (normTourQuery && normPlace.includes(normTourQuery)) return true;
+
+  if (
+    (preset.landmarks || []).some((lm) => {
+      const lmId = normalizeHeroText(lm.id);
+      const lmName = normalizeHeroText(lm.name);
+      return (lmId && normPlace.includes(lmId)) || (lmName && normPlace.includes(lmName));
+    })
+  ) {
+    return true;
   }
-  if (slug === "hue") {
-    return normPlace.includes("hue") || normPlace.includes("kinh thanh");
-  }
-  if (slug === "ha-giang") {
-    return normPlace.includes("ha giang") || normPlace.includes("dong van") || normPlace.includes("ma pi leng");
-  }
-  const normProv = normalizeHeroText(province);
-  const normKey = normalizeHeroText(key);
-  return Boolean((normProv && normPlace.includes(normProv)) || (normKey && normPlace.includes(normKey)));
+
+  const isWholeProvinceStage =
+    Boolean(normProv) &&
+    (normProv === normKey || (Boolean(normTourQuery) && normProv.includes(normTourQuery)));
+  return isWholeProvinceStage && normPlace.includes(normProv);
 }
 
 function itemMatchesProvince(
@@ -347,7 +367,7 @@ function buildDishesForDestination(
   ];
 }
 
-export function buildFallbackHeroDestinations(discountPercent = 0): HeroDestination[] {
+export function buildFallbackHeroDestinations(_discountPercent = 0): HeroDestination[] {
   return TRIP.destinations.map((dest, index) => ({
     ...dest,
     ink: "#F8FAFC",
@@ -357,12 +377,6 @@ export function buildFallbackHeroDestinations(discountPercent = 0): HeroDestinat
     tours: [],
     hotels: [],
     sponsoredCampaign: null,
-  })).map((d) => ({
-    ...d,
-    tours: d.tours,
-    hotels: d.hotels,
-    // price discount applied when API catalog loads
-    ...(discountPercent > 0 ? {} : {}),
   }));
 }
 
@@ -396,13 +410,13 @@ export function buildHeroDestinationsFromApi({
   // 1. Hydrate core editorial stages first with live DB place data & admin overrides
   const hydratedCore: HeroDestination[] = TRIP.destinations.map((preset, index) => {
     const matchedPlaces = flatPlaces.filter((p) =>
-      placeMatchesDestination(p, preset.slug, preset.province, preset.key),
+      placeMatchesDestination(p, preset),
     );
     matchedPlaces.forEach((p) => {
       if (p.id != null) usedPlaceIds.add(p.id);
     });
 
-    const leadPlace = matchedPlaces[0];
+    const leadPlace = matchedPlaces.find((p) => !p.landmarkCode) || matchedPlaces[0];
     const orderFromDb = matchedPlaces
       .map((p) => p.heroOrder)
       .find((v): v is number => typeof v === "number" && Number.isFinite(v));
@@ -429,7 +443,7 @@ export function buildHeroDestinationsFromApi({
         landmarkCode: dbMatch?.landmarkCode ?? null,
         latitude: dbMatch?.latitude ?? leadPlace?.latitude ?? (lm as HeroLandmarkItem).latitude ?? null,
         longitude: dbMatch?.longitude ?? leadPlace?.longitude ?? (lm as HeroLandmarkItem).longitude ?? null,
-        name: dbMatch && !normalizeHeroText(dbMatch.name).includes("chua cau")
+        name: dbMatch && !dbMatch.landmarkCode
           ? dbMatch.name
           : lm.name,
         img: preferLocalAsset(dbMatch?.imageUrl, lm.img),
@@ -465,13 +479,18 @@ export function buildHeroDestinationsFromApi({
     const destTours = toServiceDeals(tours, "TOUR", preset, discountPercent);
     const destHotels = toServiceDeals(hotels, "HOTEL", preset, discountPercent);
 
+    const isCatalogLandmarkLead = Boolean(
+      leadPlace?.landmarkCode ||
+        (leadPlace?.imageUrl && preset.landmarks.some((lm) => lm.img === leadPlace.imageUrl)),
+    );
+
     return {
       ...preset,
       ink: "#F8FAFC",
       accent: leadPlace?.heroAccent || preset.accent,
       line: leadPlace?.heroTagline || preset.line,
       bg: preferLocalAsset(
-        leadPlace?.imageUrl && !leadPlace.imageUrl.startsWith("/images/landmarks/")
+        !isCatalogLandmarkLead && leadPlace?.imageUrl
           ? leadPlace.imageUrl
           : "",
         preset.bg,
