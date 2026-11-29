@@ -100,7 +100,7 @@ export function BookingForm({
           giữ nguyên {old?.guests}.{" "}
           {membership.waiveFirstRescheduleFee && current.revision === 1
             ? "💎 Đặc quyền Explorer VIP: Bạn được MIỄN PHÍ 100% phí đổi lịch lần đầu!"
-            : "Phí đổi lịch bằng 20% số tiền đặt ban đầu."}{" "}
+            : "Phí đổi lịch bằng 20% số tiền đặt ban đầu thực trả sau ưu đãi."}{" "}
           Chênh lệch dương chỉ áp dụng ngày lễ Việt Nam. Chênh lệch âm không
           được hoàn.
         </Text>

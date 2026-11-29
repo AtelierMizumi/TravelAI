@@ -137,6 +137,7 @@ export interface Review {
   quote: {
     itinerary: Itinerary;
     originalAmount: number;
+    feeBasis?: number;
     fee: number;
     holidayDifference: number;
     total: number;

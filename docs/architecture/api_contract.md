@@ -37,3 +37,5 @@ Web, Android và ảnh mẫu phải dùng gateway này. AI `/ui` trực tiếp k
 ## Body cho các thao tác booking
 
 `PUT /booking/bank/cards/{id}` yêu cầu JSON object có `status` thuộc ACTIVE/LOCKED/SUSPENDED/CLOSED, chỉ ADMIN. `POST /booking/bookings/{id}/cancel` yêu cầu `reason` thuộc VOLUNTARY (chủ booking) hoặc SERVICE_UNAVAILABLE (ADMIN). `no-show` yêu cầu ADMIN và reason văn bản không rỗng; releaseResources có thể bỏ qua (mặc định tập rỗng). Body thiếu/JSON null/object thiếu field trả 400 trước mutation.
+
+Phí đổi lịch = 20% `feeBasis` (số tiền của charge CONFIRMED ban đầu sau ưu đãi), làm tròn theo backend; VIP đủ quyền miễn lần đầu có fee=0. Quote trả `fee` và `feeBasis`; client hiển thị các giá trị này, không tính lại từ giá catalog hiện tại. Lịch sử thanh toán giữ nguyên số tiền đã trả.

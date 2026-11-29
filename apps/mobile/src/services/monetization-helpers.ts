@@ -368,14 +368,3 @@ export function evaluateSubscriptionTransition(
     warningMessage: `Lưu ý nâng cấp gói: Gói ${current.planName} hiện tại còn ${remainingDays} ngày hiệu lực sẽ được nâng lên ${target.name} và cộng bù toàn bộ ${remainingDays} ngày còn lại vào chu kỳ ${target.durationDays} ngày mới.`,
   };
 }
-
-export async function runQuotaGuardedRecognition<T>(options: {
-  hasSession: boolean;
-  consumeQuota: () => Promise<unknown>;
-  recognize: () => Promise<T>;
-}): Promise<T> {
-  if (options.hasSession) {
-    await options.consumeQuota();
-  }
-  return options.recognize();
-}

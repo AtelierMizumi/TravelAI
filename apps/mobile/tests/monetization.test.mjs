@@ -13,7 +13,6 @@ import {
   headerProfileLabel,
   parseAdminVndPrice,
   prioritizeSponsoredCatalog,
-  runQuotaGuardedRecognition,
   subscriptionBadgeLabel,
   timelineCategoryVisual,
   vipTeaserPrice,
@@ -164,33 +163,8 @@ test("evaluateSubscriptionTransition blocks downgrades and warns with carryover 
   assert.equal(renew.warningMessage, null);
 });
 
-test("runQuotaGuardedRecognition consumes quota atomically before Vision and never drops recognized results", async () => {
-  let remaining = 1;
-  let visionCalls = 0;
-
-  const consumeQuota = async () => {
-    if (remaining <= 0) {
-      throw new Error("Bạn đã dùng hết 10 lượt AI miễn phí hôm nay.");
-    }
-    remaining -= 1;
-    return { remaining };
-  };
-  const recognize = async () => {
-    visionCalls += 1;
-    return { displayName: "Cầu Vàng", recognitionStatus: "identified" };
-  };
-
-  // Parallel 2-tab race on the last remaining free slot:
-  const [first, second] = await Promise.allSettled([
-    runQuotaGuardedRecognition({ hasSession: true, consumeQuota, recognize }),
-    runQuotaGuardedRecognition({ hasSession: true, consumeQuota, recognize }),
-  ]);
-
-  assert.equal(first.status, "fulfilled");
-  assert.deepEqual(first.value, { displayName: "Cầu Vàng", recognitionStatus: "identified" });
-  assert.equal(second.status, "rejected");
-  assert.equal(visionCalls, 1, "Second concurrent call must fail before invoking Google Vision");
-});
+// Recognition admission/concurrency is exercised against the real database in
+// VisionGateIntegrationTest and the actual uploader in recognition-gateway.test.tsx.
 
 test("VipConcierge, Subscriptions and Payment guard speech, province changes and tier waive labels", () => {
   const dir = path.dirname(fileURLToPath(import.meta.url));
