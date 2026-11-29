@@ -6,7 +6,7 @@
    ===================================================================== */
 import { ensureGsapRegistered } from './gsap-runtime.js';
 import { TRIP } from './data.js';
-import { $, escapeHtml } from './utils.js';
+import { $, escapeHtml, isReducedMotion, splitChars } from './utils.js';
 import { applyImageSource } from './images.js';
 import { createDualFrames3D } from './frames3d.js';
 import {
@@ -15,15 +15,35 @@ import {
   renderFrameImgMarkup,
   shouldUseFlatFrames
 } from './flat-frames.js';
+import { createPetals } from './petals.js';
+import {
+  buildIntroMarkup,
+  createHeroGlow,
+  createKenBurnsController,
+  playCircularReveal,
+  shouldSkipIntro
+} from './intro-layout.js';
 
-function buildMarkup({ mode }) {
+function buildMarkup({ mode, skipIntro }) {
   const isHero = mode !== 'page';
   return `
+    ${isHero && !skipIntro ? buildIntroMarkup(TRIP) : ''}
     <section class="hj-stage ${isHero ? 'hj-stage--hero' : 'hj-stage--page'}" data-mode="${isHero ? 'hero' : 'page'}">
-      <div class="hj-bg" aria-hidden="true">
-        <img class="hj-bg__img" alt="" decoding="async" />
-        <div class="hj-bg__scrim"></div>
+      <div class="hj-bgwrap" aria-hidden="true">
+        <div class="hj-bg">
+          <img class="hj-bg__img" alt="" decoding="async" />
+          <div class="hj-bg__scrim"></div>
+        </div>
       </div>
+
+      ${isHero ? `
+      <div class="hj-px hj-px--clouds" aria-hidden="true"></div>
+      <div class="hj-px hj-px--mist" aria-hidden="true"></div>
+      <div class="hj-px hj-px--lanterns" aria-hidden="true">
+        <span class="hj-orb hj-orb--1"></span>
+        <span class="hj-orb hj-orb--2"></span>
+        <span class="hj-orb hj-orb--3"></span>
+      </div>` : ''}
 
       <canvas class="hj-frames-canvas" aria-hidden="true"></canvas>
 
@@ -40,11 +60,14 @@ function buildMarkup({ mode }) {
       <header class="hj-center">
         ${isHero ? '<div class="hj-userbar" hidden></div>' : ''}
         <p class="hj-kicker"></p>
-        <h1 class="hj-title">
-          <span class="hj-title-base"></span>
-          <span class="hj-title-lit" aria-hidden="true"></span>
-        </h1>
+        <div class="hj-float">
+          <h1 class="hj-title">
+            <span class="hj-title-base"></span>
+            <span class="hj-title-lit" aria-hidden="true"></span>
+          </h1>
+        </div>
         <p class="hj-sub"></p>
+        ${isHero ? '<p class="hj-hint">Bấm khung ảnh hai bên để xem · Cuộn xuống để đi tiếp</p>' : ''}
         ${isHero ? '<nav class="hj-stage-nav" aria-label="Điểm đến nổi bật"></nav>' : ''}
       </header>
 
@@ -61,6 +84,8 @@ function buildMarkup({ mode }) {
         <p class="hj-card__meta"></p>
         <div class="hj-card__actions"></div>
       </article>
+
+      ${isHero ? '<p class="hj-scroll" aria-hidden="true"><span></span>Cuộn du hành</p>' : ''}
     </section>
   `;
 }
@@ -118,6 +143,7 @@ export function initDestinationFrames({
   const isHero = mode !== 'page';
   const normalizedMode = isHero ? 'hero' : 'page';
   const { gsap } = ensureGsapRegistered();
+  const reduceMotion = isReducedMotion();
 
   let list = destination
     ? [destination]
@@ -137,9 +163,17 @@ export function initDestinationFrames({
   let destroyed = false;
   let visible = true;
 
+  const skipIntro = shouldSkipIntro({
+    mode: normalizedMode,
+    search: window.location?.search || '',
+    deepLink,
+    storage: window.sessionStorage
+  });
+
   root.classList.add('hj-root');
   if (!isHero) root.classList.add('hj-root--page');
-  root.innerHTML = buildMarkup({ mode: normalizedMode });
+  if (!skipIntro) root.classList.add('hj-is-loading');
+  root.innerHTML = buildMarkup({ mode: normalizedMode, skipIntro });
 
   const stageEl = $('.hj-stage', root);
   const bgImgEl = $('.hj-bg__img', root);
@@ -150,6 +184,7 @@ export function initDestinationFrames({
   const rightFlatBox = $('.hj-rail--right .hj-rail__flat', root);
   const userBarEl = $('.hj-userbar', root);
   const kickerEl = $('.hj-kicker', root);
+  const titleEl = $('.hj-title', root);
   const titleBaseEl = $('.hj-title-base', root);
   const titleLitEl = $('.hj-title-lit', root);
   const subEl = $('.hj-sub', root);
@@ -275,8 +310,14 @@ export function initDestinationFrames({
       root.style.setProperty('--hero-accent', dest.accent);
     }
     if (kickerEl) kickerEl.textContent = dest.region || dest.kicker || dest.province || '';
-    if (titleBaseEl) titleBaseEl.textContent = label;
-    if (titleLitEl) titleLitEl.textContent = label;
+    if (titleBaseEl) {
+      titleBaseEl.textContent = label;
+      if (isHero && typeof titleBaseEl.querySelectorAll === 'function') splitChars(titleBaseEl);
+    }
+    if (titleLitEl) {
+      titleLitEl.textContent = label;
+      if (isHero && typeof titleLitEl.querySelectorAll === 'function') splitChars(titleLitEl);
+    }
     if (subEl) subEl.textContent = dest.line || dest.sub || '';
     if (bgImgEl && heroImg) {
       applyImageSource(bgImgEl, heroImg, {
@@ -412,12 +453,74 @@ export function initDestinationFrames({
   applyDestinationChrome(initialDest);
   mountFramesEngine(initialDest);
 
+  const heroGlow = createHeroGlow(titleEl, titleLitEl);
+  const kenBurns = createKenBurnsController(bgImgEl, { reduceMotion });
+  kenBurns.start();
+
+  const hasBody = typeof document !== 'undefined' && Boolean(document.body);
+  if (hasBody && typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('.hj-cursor, .hj-petals').forEach((el) => el.remove());
+  }
+
+  const finePointer = Boolean(window.matchMedia?.('(hover: hover) and (pointer: fine)').matches);
+  let cursor = null;
+  let mx = (window.innerWidth || 1280) / 2;
+  let my = (window.innerHeight || 720) / 2;
+  let cx = mx;
+  let cy = my;
+  let onWindowPointerMove = null;
+
+  if (finePointer) {
+    if (hasBody) {
+      cursor = document.createElement('div');
+      cursor.className = 'hj-cursor';
+      cursor.setAttribute?.('aria-hidden', 'true');
+      cursor.innerHTML = '<span>Xem</span>';
+      document.body.appendChild(cursor);
+    }
+    onWindowPointerMove = (e) => {
+      if (destroyed) return;
+      if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+      mx = e.clientX;
+      my = e.clientY;
+      cursor?.classList?.add('is-on');
+      if (!root.classList.contains('hj-is-auto')) {
+        heroGlow.spot(e.clientX, e.clientY);
+      }
+    };
+    window.addEventListener('pointermove', onWindowPointerMove, { passive: true });
+  }
+
+  let petals = null;
+  if (hasBody && !reduceMotion) {
+    const petalsCanvas = document.createElement('canvas');
+    petalsCanvas.className = 'hj-petals';
+    petalsCanvas.setAttribute?.('aria-hidden', 'true');
+    document.body.appendChild(petalsCanvas);
+    petals = createPetals(petalsCanvas, isHero ? 42 : 24);
+  }
+
+  const introCtrl = !skipIntro
+    ? playCircularReveal({
+        root,
+        petals,
+        reduceMotion,
+        storage: window.sessionStorage
+      })
+    : null;
+
   let lastTime = 0;
   const onTick = (elapsedSec) => {
     if (destroyed || !visible) return;
     const dt = lastTime ? Math.min(0.05, Math.max(0.001, elapsedSec - lastTime)) : 0.016;
     lastTime = elapsedSec;
     frames?.step(elapsedSec, dt);
+    petals?.step(dt);
+    if (cursor) {
+      cx += (mx - cx) * 0.22;
+      cy += (my - cy) * 0.22;
+      cursor.style.transform = `translate3d(${cx}px, ${cy}px, 0)`;
+    }
   };
   gsap.ticker.add(onTick);
 
@@ -556,6 +659,8 @@ export function initDestinationFrames({
         stageIndex,
         selected,
         isFlat: useFlat,
+        skipIntro,
+        kenBurnsRunning: kenBurns.isRunning,
         destroyed
       };
     },
@@ -563,10 +668,15 @@ export function initDestinationFrames({
       if (destroyed) return;
       destroyed = true;
       gsap.ticker.remove(onTick);
+      introCtrl?.kill();
+      kenBurns.destroy();
       observer?.disconnect();
       observer = null;
       window.removeEventListener('resize', onResize);
       window.removeEventListener('keydown', onKeyDown);
+      if (onWindowPointerMove) {
+        window.removeEventListener('pointermove', onWindowPointerMove);
+      }
       userBarEl?.removeEventListener('click', onUserBarClick);
       navEl?.removeEventListener('click', onNavClick);
       mobileLeftEl?.removeEventListener('click', onMobileClick);
@@ -576,8 +686,12 @@ export function initDestinationFrames({
       stageEl?.removeEventListener('click', onStageClick);
       frames?.destroy();
       frames = null;
+      petals?.destroy();
+      petals = null;
+      cursor?.remove?.();
+      cursor = null;
       if (isHero) onHeroActiveChange(false);
-      root.classList.remove('hj-root', 'hj-root--page', 'hj-flat-mode', 'hj-has-selection');
+      root.classList.remove('hj-root', 'hj-root--page', 'hj-flat-mode', 'hj-has-selection', 'hj-is-loading');
       root.style.removeProperty('--hero-accent');
       root.innerHTML = '';
     }
