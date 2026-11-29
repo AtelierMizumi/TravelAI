@@ -18,18 +18,8 @@ const CURATED_IMAGE_DIRS = [
   "images/journey",
 ];
 
-const CURATED_LANDMARK_FALLBACKS = [
-  { id: "vinh-ha-long", url: "/images/immersive/destinations/ha-long-hero-desktop.webp" },
-  { id: "ba-na-hills", url: "/images/journey/02-ba-na-clouds.jpg" },
-  { id: "hoi-an", url: "/images/immersive/destinations/hoi-an-hero-desktop.webp" },
-  { id: "phu-quoc", url: "/images/immersive/destinations/phu-quoc-hero-desktop.webp" },
-  { id: "ho-guom", url: "/images/landmarks/ho_hoan_kiem.jpg" },
-  { id: "ha-noi", url: "/images/immersive/destinations/ha-noi-hero-desktop.webp" },
-  { id: "nha-tho-duc-ba", url: "/images/landmarks/nha_tho_duc_ba.jpg" },
-  { id: "dinh-fansipan", url: "/images/journey/04-fansipan-clouds.jpg" },
-  { id: "kinh-thanh-hue", url: "/images/immersive/destinations/hue-hero-desktop.webp" },
-  { id: "cau-rong-da-nang", url: "/images/landmarks/cau_rong.jpg" },
-];
+const LANDMARK_FALLBACKS_PATH = path.join(MOBILE_ROOT, "src/services/landmark-fallbacks.json");
+const LANDMARK_FALLBACK_MAP = JSON.parse(fs.readFileSync(LANDMARK_FALLBACKS_PATH, "utf8"));
 
 export function parseDimensions(filePath) {
   const buf = fs.readFileSync(filePath);
@@ -131,11 +121,16 @@ export async function validateImageRecords(records, { publicDir = PUBLIC_DIR, ht
     }
 
     const asset = resolveResponsiveAsset(clean, row.id);
-    const opt1280Path = path.join(publicDir, asset.src.replace(/^\/+/, ""));
-    if (!fs.existsSync(opt1280Path)) {
+    const variantUrls = [
+      asset.src,
+      ...(asset.blurSrc ? [asset.blurSrc] : []),
+      ...(asset.srcset ? asset.srcset.split(",").map((s) => s.trim().split(/\s+/)[0]).filter(Boolean) : []),
+    ];
+    const missingVariant = variantUrls.find((u) => !fs.existsSync(path.join(publicDir, u.replace(/^\/+/, ""))));
+    if (missingVariant) {
       broken.push({
         ...row,
-        reason: `OPT_WEBP_MISSING (${asset.src})`,
+        reason: `OPT_WEBP_MISSING (${missingVariant})`,
         width: dims.width,
         http: "-",
       });
@@ -185,13 +180,14 @@ export async function collectImageRecords(publicDir = PUBLIC_DIR) {
     records.push(entry);
   };
 
-  for (const fallback of CURATED_LANDMARK_FALLBACKS) {
+  for (const [name, url] of Object.entries(LANDMARK_FALLBACK_MAP)) {
+    const id = name.replace(/\s+/g, "-");
     pushUnique({
       source: "landmark-media",
-      dest: fallback.id,
+      dest: id,
       kind: "fallback",
-      id: fallback.id,
-      url: fallback.url,
+      id,
+      url,
     });
   }
 
