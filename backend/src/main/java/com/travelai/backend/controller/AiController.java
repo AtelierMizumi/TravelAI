@@ -25,22 +25,15 @@ public class AiController {
     private final String key;
     private final String model;
     private final String geminiBaseUrl;
-    private final com.travelai.backend.booking.MonetizationService monetization;
+    private final com.travelai.backend.booking.VisionRequestLedger quotaLedger;
     private final Map<Long, Long> lastRequest = new ConcurrentHashMap<>();
-    public AiController(ObjectMapper json, String key, String model) {
-        this(json, key, model, null, "https://generativelanguage.googleapis.com");
-    }
     public AiController(ObjectMapper json, String key, String model,
-                        com.travelai.backend.booking.MonetizationService monetization) {
-        this(json, key, model, monetization, "https://generativelanguage.googleapis.com");
-    }
-    public AiController(ObjectMapper json, String key, String model,
-                        com.travelai.backend.booking.MonetizationService monetization,
+                        com.travelai.backend.booking.VisionRequestLedger quotaLedger,
                         String geminiBaseUrl) {
         this.json = json;
         this.key = key == null ? "" : key.trim();
         this.model = model == null ? "" : model.trim();
-        this.monetization = monetization;
+        this.quotaLedger = Objects.requireNonNull(quotaLedger);
         String base = (geminiBaseUrl == null || geminiBaseUrl.isBlank())
                 ? "https://generativelanguage.googleapis.com"
                 : geminiBaseUrl.trim();
@@ -50,8 +43,8 @@ public class AiController {
     public AiController(@Value("${GEMINI_API_KEY:}") String key,
                         @Value("${GEMINI_MODEL:gemini-3.5-flash-lite}") String model,
                         ObjectMapper json,
-                        @org.springframework.beans.factory.annotation.Autowired(required = false) com.travelai.backend.booking.MonetizationService monetization) {
-        this(json, key, model, monetization, "https://generativelanguage.googleapis.com");
+                        com.travelai.backend.booking.VisionRequestLedger quotaLedger) {
+        this(json, key, model, quotaLedger, "https://generativelanguage.googleapis.com");
     }
     public record Turn(String role, String text) {}
     public record ChatInput(List<Turn> messages) {}
@@ -59,7 +52,6 @@ public class AiController {
     @PostMapping("/chat")
     public Map<String, String> chat(@RequestBody ChatInput input, HttpServletRequest request) {
         var actor = ApiSecurity.actor(request);
-        long userId = actor.id();
         if (input == null || input.messages() == null || input.messages().isEmpty() || input.messages().size() > 12)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Hội thoại không hợp lệ.");
         List<Map<String, Object>> contents = new ArrayList<>();
@@ -69,24 +61,15 @@ public class AiController {
             contents.add(Map.of("role", turn.role(), "parts", List.of(Map.of("text", turn.text()))));
         }
         if (!"user".equals(input.messages().getLast().role())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Thiếu câu hỏi.");
-        validateProviderReady();
-        if (monetization != null) monetization.assertAiQuotaAvailable(actor);
-        Map<String, String> answer = generate(userId, contents);
-        if (monetization != null) monetization.consumeAiQuota(actor);
-        return answer;
+        return respond(actor, contents);
     }
     public record VoiceInput(String audio) {}
     @PostMapping("/voice")
     public Map<String,String> voice(@RequestBody VoiceInput input, HttpServletRequest request) {
         var actor = ApiSecurity.actor(request);
-        long userId = actor.id();
         VoiceFormat.Audio audio=VoiceFormat.parse(input == null ? null : input.audio());
         List<Map<String,Object>> contents=voiceContents(audio);
-        validateProviderReady();
-        if (monetization != null) monetization.assertAiQuotaAvailable(actor);
-        Map<String, String> answer = generate(userId, contents);
-        if (monetization != null) monetization.consumeAiQuota(actor);
-        return answer;
+        return respond(actor, contents);
     }
     /** Audio first, then the instruction: Gemini answers the spoken question directly this way. */
     public static List<Map<String,Object>> voiceContents(VoiceFormat.Audio audio) {
@@ -98,8 +81,21 @@ public class AiController {
         if (key.isEmpty()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Chat AI chưa được cấu hình khóa Gemini trên máy chủ.");
         if (!model.matches("[a-zA-Z0-9._-]{1,80}")) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Cấu hình mô hình Gemini không hợp lệ.");
     }
-    private Map<String,String> generate(long userId,List<Map<String,Object>> contents) {
+    private Map<String,String> respond(com.travelai.backend.security.SessionService.Actor actor, List<Map<String,Object>> contents) {
         validateProviderReady();
+        enforceRateLimit(actor.id());
+        String reservation=quotaLedger.reserveChat(actor);
+        boolean completed=false;
+        try {
+            Map<String,String> answer=generate(contents);
+            quotaLedger.complete(reservation,new com.travelai.backend.booking.VisionRequestLedger.Outcome(200,null));
+            completed=true;
+            return answer;
+        } finally {
+            if(!completed) quotaLedger.refundChat(reservation);
+        }
+    }
+    private void enforceRateLimit(long userId) {
         long now = System.currentTimeMillis();
         boolean[] throttled = {false};
         lastRequest.compute(userId, (id, before) -> {
@@ -111,6 +107,8 @@ public class AiController {
         });
         if (throttled[0]) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Vui lòng chờ trước khi gửi tiếp.");
         if (lastRequest.size() > 10000) lastRequest.entrySet().removeIf(entry -> now - entry.getValue() > 3600000);
+    }
+    private Map<String,String> generate(List<Map<String,Object>> contents) {
         try {
             Map<String, Object> payload = Map.of(
                 "systemInstruction", Map.of("parts", List.of(Map.of("text", "Bạn là trợ lý du lịch TravelAI. Trả lời bằng tiếng Việt; không tự bịa giá, ưu đãi, lịch hay tình trạng đặt chỗ. Nói rõ khi không chắc. Không yêu cầu thông tin thẻ ngân hàng."))),

@@ -16,6 +16,9 @@ export function setSessionToken(value: string | null) {
 export function onSessionExpired(callback: () => void) {
   expired = callback;
 }
+export function notifySessionExpired() {
+  if (token) expired();
+}
 export function apiBaseUrl() {
   return resolveBackendUrl({
     configured: process.env.EXPO_PUBLIC_API_URL,
