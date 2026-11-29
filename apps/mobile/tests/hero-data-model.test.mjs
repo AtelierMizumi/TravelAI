@@ -17,6 +17,7 @@ test("Hero TRIP fallback dataset defines Hoi An first with valid landmarks and d
   assert.equal(TRIP.destinations.length, 3);
   assert.equal(TRIP.destinations[0].slug, "hoi-an");
   assert.equal(TRIP.destinations[0].key, "Hội An");
+  assert.equal(TRIP.destinations[0].province, "Đà Nẵng");
 
   for (const dest of TRIP.destinations) {
     assert.ok(dest.slug && dest.key && dest.line && dest.ink && dest.accent);
