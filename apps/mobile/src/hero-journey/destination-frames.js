@@ -23,6 +23,9 @@ import {
   playCircularReveal,
   shouldSkipIntro
 } from './intro-layout.js';
+import { createThread } from './thread.js';
+import { createJourney } from './journey.js';
+import { createTour } from './tour.js';
 
 function buildMarkup({ mode, skipIntro }) {
   const isHero = mode !== 'page';
@@ -34,6 +37,7 @@ function buildMarkup({ mode, skipIntro }) {
           <img class="hj-bg__img" alt="" decoding="async" />
           <div class="hj-bg__scrim"></div>
         </div>
+        ${isHero ? '<div class="hj-wipe"><img class="hj-bg__img hj-bg-wipe" alt="" decoding="async" /></div>' : ''}
       </div>
 
       ${isHero ? `
@@ -43,7 +47,24 @@ function buildMarkup({ mode, skipIntro }) {
         <span class="hj-orb hj-orb--1"></span>
         <span class="hj-orb hj-orb--2"></span>
         <span class="hj-orb hj-orb--3"></span>
-      </div>` : ''}
+      </div>
+      <svg class="hj-ring" aria-hidden="true">
+        <circle class="hj-ring-g" r="0"/>
+        <circle class="hj-ring-c" r="0"/>
+      </svg>
+      <nav class="hj-jrail" aria-label="Các chặng điểm đến">
+        <svg class="hj-jrail__svg" preserveAspectRatio="none">
+          <path class="hj-thread-glow"/>
+          <path class="hj-thread-path"/>
+        </svg>
+        <div class="hj-jrail__boat" aria-hidden="true">
+          <svg viewBox="0 0 24 14" width="18" height="11">
+            <path d="M2 8.5 Q12 13.5 22 8.5 L19 5.5 L5 5.5 Z" fill="currentColor"/>
+            <circle cx="12" cy="4" r="2.3" fill="#FFF7DE"/>
+          </svg>
+        </div>
+        <ol class="hj-jrail__dots"></ol>
+      </nav>` : ''}
 
       <canvas class="hj-frames-canvas" aria-hidden="true"></canvas>
 
@@ -85,7 +106,8 @@ function buildMarkup({ mode, skipIntro }) {
         <div class="hj-card__actions"></div>
       </article>
 
-      ${isHero ? '<p class="hj-scroll" aria-hidden="true"><span></span>Cuộn du hành</p>' : ''}
+      ${isHero ? `<button class="hj-autoplay" type="button"><span class="hj-autoplay__dot"></span>Tự chạy</button>
+      <p class="hj-scroll" aria-hidden="true"><span></span>Cuộn du hành</p>` : ''}
     </section>
   `;
 }
@@ -102,6 +124,7 @@ function detectWebGLSupport() {
 
 export function initDestinationFrames({
   root,
+  scroller = null,
   mode = 'hero',
   destinations,
   destination = null,
@@ -110,8 +133,10 @@ export function initDestinationFrames({
   userState = {},
   forceFlat = false,
   createFrames3D = createDualFrames3D,
+  createScrollTrigger,
   onHeroActiveChange = () => {},
   onDestChange = () => {},
+  onFinish = () => {},
   onSponsoredImpression = () => {},
   onNavigate = () => {},
   onSelect = () => {}
@@ -332,6 +357,10 @@ export function initDestinationFrames({
 
   let frames = null;
   let useFlat = false;
+  let journey = null;
+  let wipeTween = null;
+  const wipeWrapEl = $('.hj-wipe', root);
+  const wipeImgEl = $('.hj-bg-wipe', root);
 
   function dismissSelection() {
     if (destroyed) return;
@@ -430,10 +459,42 @@ export function initDestinationFrames({
     stageIndex = clamped;
     const dest = currentDest();
     dismissSelection();
-    applyDestinationChrome(dest);
-    if (changed) {
-      frames?.dropIn('left', normalizeRailItems(dest.landmarks, 'thắng cảnh'));
-      frames?.dropIn('right', normalizeRailItems(dest.dishes, 'ẩm thực'));
+    journey?.syncIndex(clamped);
+
+    if (changed && isHero && wipeWrapEl && wipeImgEl && !reduceMotion) {
+      const heroImg = dest.bg || dest.hero || '';
+      if (heroImg) {
+        applyImageSource(wipeImgEl, heroImg, {
+          alt: destTitle(dest),
+          sizes: '100vw',
+          fallbackLabel: destTitle(dest)
+        });
+      }
+      frames?.flyOut?.('left');
+      frames?.flyOut?.('right');
+      wipeTween?.kill();
+      wipeTween = gsap.fromTo(
+        wipeWrapEl,
+        { clipPath: 'circle(0% at 50% 50%)', opacity: 1 },
+        {
+          clipPath: 'circle(150% at 50% 50%)',
+          duration: 0.85,
+          ease: 'expo.inOut',
+          onComplete: () => {
+            if (destroyed) return;
+            applyDestinationChrome(dest);
+            gsap.set(wipeWrapEl, { clipPath: 'circle(0% at 50% 50%)', opacity: 0 });
+            frames?.dropIn('left', normalizeRailItems(dest.landmarks, 'thắng cảnh'));
+            frames?.dropIn('right', normalizeRailItems(dest.dishes, 'ẩm thực'));
+          }
+        }
+      );
+    } else {
+      applyDestinationChrome(dest);
+      if (changed) {
+        frames?.dropIn('left', normalizeRailItems(dest.landmarks, 'thắng cảnh'));
+        frames?.dropIn('right', normalizeRailItems(dest.dishes, 'ẩm thực'));
+      }
     }
     if (!silent) onDestChange(stageIndex, dest);
   }
@@ -500,14 +561,66 @@ export function initDestinationFrames({
     petals = createPetals(petalsCanvas, isHero ? 42 : 24);
   }
 
+  let thread = null;
+  let tour = null;
+  if (isHero) {
+    thread = createThread({
+      root,
+      destinations: list,
+      onSelect: (idx) => (journey ? journey.scrollToStage(idx) : setStage(idx))
+    });
+    journey = createJourney({
+      root,
+      scroller,
+      destinations: list,
+      initialIndex: stageIndex,
+      frames,
+      thread,
+      setStage: (idx) => setStage(idx),
+      onHeroActiveChange,
+      onFinish,
+      ...(createScrollTrigger ? { createScrollTrigger } : {})
+    });
+    if (deepLink && stageIndex > 0) {
+      journey.lockInitial();
+    }
+    tour = createTour({
+      root,
+      journey,
+      destinations: list,
+      selectLandmark: (idx) => pickSideItem('left', idx),
+      selectDish: (idx) => pickSideItem('right', idx),
+      dismissSelection,
+      heroGlow,
+      onFinish
+    });
+  }
+
+  const autoMode = (() => {
+    try {
+      return new URLSearchParams(window.location?.search || '').get('auto') === '1';
+    } catch {
+      return false;
+    }
+  })();
+
   const introCtrl = !skipIntro
     ? playCircularReveal({
         root,
         petals,
         reduceMotion,
-        storage: window.sessionStorage
+        storage: window.sessionStorage,
+        onComplete: () => {
+          thread?.build();
+          if (autoMode && tour) void tour.start();
+        }
       })
     : null;
+
+  if (skipIntro) {
+    thread?.build();
+    if (autoMode && tour) void tour.start();
+  }
 
   let lastTime = 0;
   const onTick = (elapsedSec) => {
@@ -539,7 +652,9 @@ export function initDestinationFrames({
   const onNavClick = (e) => {
     const btn = e.target?.closest?.('[data-stage]');
     if (!btn) return;
-    setStage(Number(btn.dataset.stage));
+    const idx = Number(btn.dataset.stage);
+    if (journey) journey.scrollToStage(idx);
+    else setStage(idx);
   };
   const onMobileClick = (e) => {
     const btn = e.target?.closest?.('[data-side][data-i]');
@@ -661,6 +776,8 @@ export function initDestinationFrames({
         isFlat: useFlat,
         skipIntro,
         kenBurnsRunning: kenBurns.isRunning,
+        journeyPinned: Boolean(journey?.pinned),
+        tourRunning: Boolean(tour?.running),
         destroyed
       };
     },
@@ -669,6 +786,7 @@ export function initDestinationFrames({
       destroyed = true;
       gsap.ticker.remove(onTick);
       introCtrl?.kill();
+      wipeTween?.kill();
       kenBurns.destroy();
       observer?.disconnect();
       observer = null;
@@ -684,6 +802,12 @@ export function initDestinationFrames({
       cardCloseEl?.removeEventListener('click', onCardClose);
       cardActionsEl?.removeEventListener('click', onCardActionsClick);
       stageEl?.removeEventListener('click', onStageClick);
+      tour?.destroy();
+      tour = null;
+      journey?.destroy();
+      journey = null;
+      thread?.destroy();
+      thread = null;
       frames?.destroy();
       frames = null;
       petals?.destroy();
