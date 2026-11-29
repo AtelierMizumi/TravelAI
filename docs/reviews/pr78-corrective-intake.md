@@ -64,7 +64,7 @@ Recognition policy and retry semantics are in `docs/architecture/api_contract.md
 | AI mocked-provider tests | 37 passed / 0 failed / 0 skipped |
 | Mobile lint / typecheck / Expo web export | PASS |
 | Edge/release Compose config, secret generation, Compose secrets, deploy-agent tests | PASS (configuration/script checks, not container runtime proof) |
-| Seed dataset / fake-backend seed regression | 7 + 19 passed, no skips |
+| Seed dataset / fake-backend seed regression | 7 + 21 passed, no skips |
 | Governance / secret scan / diff whitespace | PASS |
 | Actual Compose/proxy smoke | NOT RUN locally: no Docker daemon |
 | Optional browser journey explicitly enabled | FAIL: pre-existing runner file absent, not an application pass |
@@ -79,6 +79,8 @@ Additional RED evidence: chat allowed recognition to dispatch when it was alread
 - AI: from `ai-service`, run `python -m unittest discover -s tests -v` in an environment with declared dependencies. Provider is mocked; test clients carry synthetic server credentials only for authorized-path tests.
 - Governance: `bash scripts/governance-check.sh origin/main`, `bash scripts/scan-secrets.sh`, `git diff --check`.
 - Boundary: `docker compose -f docker-compose.yml -f docker-compose.edge.yml config --quiet`; then run the stack and `SEEDED=0 bash scripts/smoke-edge.sh <origin>`. Actual runtime smoke requires a Docker daemon and remains mandatory before release.
+
+The initial CI run on `6d92f37319d9ff2a73c78aba68fb52fe81c5e670` passed backend/mobile/AI/governance/secrets/scripts and the real empty-database edge smoke (private AI route, blocked public detect and anonymous gateway). Its seed step then reproduced a first-party caller still sending free-text cancellation reason. Commit `03f02c9575e7abd4cb2a426446de22e455db13db` corrects the caller to VOLUNTARY and strengthens the fake backend. The seeder contract regression was RED with HTTP 400, then all 21 seed tests passed. Current-head CI, linked from PR #78, is authoritative for the completed container/seed smoke result.
 
 ## Verification limitations
 
