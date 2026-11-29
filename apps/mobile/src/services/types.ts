@@ -25,6 +25,9 @@ export interface Place {
   landmarkCode?: string | null;
   province?: string | null;
   imageAttribution?: string | null;
+  heroOrder?: number | null;
+  heroTagline?: string | null;
+  heroAccent?: string | null;
 }
 export interface CatalogItem {
   scenes?: ImmersiveScene[];
