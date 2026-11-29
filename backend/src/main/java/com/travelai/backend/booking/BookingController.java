@@ -34,7 +34,7 @@ public class BookingController {
     }
 
     @PutMapping("/bank/cards/{id}")
-    public Map<String,Object> cardStatus(HttpServletRequest request, @PathVariable String id, @RequestBody(required = false) Map<String,String> input) {
+    public Map<String,Object> cardStatus(HttpServletRequest request, @PathVariable String id, @RequestBody Map<String,String> input) {
         return service.cardStatus(ApiSecurity.actor(request), id, input == null ? null : input.get("status"));
     }
 
@@ -108,19 +108,19 @@ public class BookingController {
 
     @PostMapping("/bookings/{id}/cancel")
     public Map<String,Object> cancel(HttpServletRequest request, @PathVariable String id,
-                                     @RequestBody(required = false) CancelInput input, @RequestHeader("Idempotency-Key") String key) {
+                                     @RequestBody CancelInput input, @RequestHeader("Idempotency-Key") String key) {
         return service.cancel(ApiSecurity.actor(request), id, input, requireKey(key));
     }
 
     @PostMapping("/bookings/{id}/no-show")
     public Map<String,Object> noShow(HttpServletRequest request, @PathVariable String id,
-                                     @RequestBody(required = false) NoShowInput input, @RequestHeader("Idempotency-Key") String key) {
+                                     @RequestBody NoShowInput input, @RequestHeader("Idempotency-Key") String key) {
         return service.noShow(ApiSecurity.actor(request), id, input, requireKey(key));
     }
 
     @PostMapping("/bookings/{id}/correct-no-show")
     public Map<String,Object> correctNoShow(HttpServletRequest request, @PathVariable String id,
-                                          @RequestBody(required = false) CancelInput input, @RequestHeader("Idempotency-Key") String key) {
+                                          @RequestBody CancelInput input, @RequestHeader("Idempotency-Key") String key) {
         return service.correctNoShow(ApiSecurity.actor(request), id, input == null ? null : input.reason(), requireKey(key));
     }
 }

@@ -126,6 +126,81 @@ class MonetizationIntegrationTest {
         return UUID.randomUUID().toString();
     }
 
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    private Map<String, Object> guardBooking() {
+        var review = bookingService.review(traveler, new ReviewInput(
+                offeringId, null, null, departureOne, null, null, 1, List.of("A1"), null, null), key());
+        return bookingService.pay(traveler, (String) review.get("id"), new PayInput(
+                (String) review.get("digest"), true, (String) card.get("cardId"), (String) card.get("testCvv")), key());
+    }
+
+    private String bookingState() {
+        // Include all booking tables: rejected input must not write ledger, history,
+        // idempotency, allocations, bank balances or notifications.
+        return jdbc.queryForList("select tablename from pg_tables where schemaname='public' order by tablename")
+                .stream().map(row -> {
+                    String table = (String) row.get("tablename");
+                    return table + jdbc.queryForList("select row_to_json(t)::text as row from " + table + " t order by row_to_json(t)::text");
+                }).reduce("", String::concat);
+    }
+
+    private void rejectedBody(String path, boolean put, String token, String body, int expected) throws Exception {
+        String before = bookingState();
+        var request = put ? put(path) : post(path);
+        request.header("Idempotency-Key", key()).contentType(MediaType.APPLICATION_JSON);
+        if (token != null) request.header("Authorization", token);
+        if (body != null) request.content(body);
+        mvc.perform(request).andExpect(status().is(expected))
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"));
+        assertEquals(before, bookingState(), "Rejected request mutated database: " + path + " " + body);
+    }
+
+    @Test
+    void cardStatusRejectsMissingAndInvalidBodyThroughRealService() throws Exception {
+        String path = "/api/booking/bank/cards/" + card.get("cardId");
+        for (String body : Arrays.asList(null, "null", "{}", "{\"status\":null}", "{\"status\":\" \"}", "{\"status\":\"UNKNOWN\"}"))
+            rejectedBody(path, true, adminBearer, body, 400);
+        rejectedBody(path, true, null, "{\"status\":\"LOCKED\"}", 401);
+        rejectedBody(path, true, travelerBearer, "{\"status\":\"LOCKED\"}", 403);
+        mvc.perform(put(path).header("Authorization", adminBearer).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"LOCKED\"}")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("LOCKED"));
+        assertEquals("LOCKED", jdbc.queryForObject("select status from simulated_cards where account_id in (select id from simulated_accounts where owner_id=?)", String.class, traveler.id()));
+    }
+
+    @Test
+    void cancelRejectsMissingAndInvalidBodyThroughRealService() throws Exception {
+        var booking = guardBooking();
+        String path = "/api/booking/bookings/" + booking.get("id") + "/cancel";
+        for (String body : Arrays.asList(null, "null", "{}", "{\"reason\":null}", "{\"reason\":\" \"}", "{\"reason\":\"UNKNOWN\"}"))
+            rejectedBody(path, false, travelerBearer, body, 400);
+        rejectedBody(path, false, null, "{\"reason\":\"VOLUNTARY\"}", 401);
+        rejectedBody(path, false, travelerBearer, "{\"reason\":\"SERVICE_UNAVAILABLE\"}", 403);
+        rejectedBody("/api/booking/bookings/missing/cancel", false, travelerBearer, "{\"reason\":\"VOLUNTARY\"}", 404);
+        var outsider = createUser("USER");
+        String outsiderToken = "Bearer " + sessions.login(users.findById(outsider.id()).orElseThrow().getEmail(), "Password#12345").get("token");
+        rejectedBody(path, false, outsiderToken, "{\"reason\":\"VOLUNTARY\"}", 403);
+        mvc.perform(post(path).header("Authorization", travelerBearer).header("Idempotency-Key", key())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"VOLUNTARY\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.booking.status").value("CANCELLED"));
+    }
+
+    @Test
+    void noShowRejectsMissingAndInvalidBodyThroughRealService() throws Exception {
+        var booking = guardBooking();
+        String path = "/api/booking/bookings/" + booking.get("id") + "/no-show";
+        for (String body : Arrays.asList(null, "null", "{}", "{\"reason\":null}", "{\"reason\":\" \"}"))
+            rejectedBody(path, false, adminBearer, body, 400);
+        rejectedBody(path, false, null, "{\"reason\":\"Absent\"}", 401);
+        rejectedBody(path, false, travelerBearer, "{\"reason\":\"Absent\"}", 403);
+        rejectedBody("/api/booking/bookings/missing/no-show", false, adminBearer, "{\"reason\":\"Absent\"}", 404);
+        clock.now = departureOne.plusSeconds(3600);
+        adminBearer = "Bearer " + sessions.login(users.findById(admin.id()).orElseThrow().getEmail(), "Password#12345").get("token");
+        mvc.perform(post(path).header("Authorization", adminBearer).header("Idempotency-Key", key())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Absent\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("NO_SHOW"));
+    }
+
     @Test
     void vipSubscriptionChargesSimulatedBankAppliesTenPercentBookingDiscountWaivesFirstRescheduleFeeAndUnlocksUnlimitedAi() throws Exception {
         // 1. Free user failed AI chat call (503 missing key) does NOT deduct daily free quota
