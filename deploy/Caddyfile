@@ -30,11 +30,16 @@
 		reverse_proxy backend-v2:8080
 	}
 
-	handle_path /ai/* {
-		request_body {
-			max_size 10MB
-		}
+	# Read-only encyclopedia metadata has no paid provider invocation.
+	handle /ai/places/summary {
+		uri strip_prefix /ai
 		reverse_proxy ai-v2:8000
+	}
+
+	# Provider access goes through the authenticated backend quota gateway.
+	@aiPrivate path /ai /ai/*
+	handle @aiPrivate {
+		respond 404
 	}
 
 	# Demo images (data/seed/images), cached by browsers

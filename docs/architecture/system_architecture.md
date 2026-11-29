@@ -13,7 +13,7 @@ flowchart TB
     User["Người dùng (trình duyệt / Android)"] -->|HTTPS| Edge["Caddy + Cloudflare Tunnel"]
     Edge -->|"/"| Web["Bundle Expo web (tĩnh)"]
     Edge -->|"/api, /ws"| Backend["backend: Spring Boot 3.5"]
-    Edge -->|"/ai"| AI["ai-service: FastAPI"]
+    Backend -->|"internal authenticated /detect"| AI["ai-service: FastAPI"]
     Backend --> DB[("PostgreSQL 16")]
     AI --> Vision["Google Cloud Vision"]
     AI --> Wiki["Wikipedia"]
@@ -36,7 +36,7 @@ flowchart TB
 ## 3. Luồng nhận diện
 
 1. Ứng dụng chuẩn hóa ảnh (JPEG, cạnh dài tối đa 1600 px) và chỉ gửi sau khi người dùng đồng ý.
-2. `POST /ai/detect` kiểm tra magic byte và giới hạn 10 MB, gọi Google Vision, bổ sung mô tả Wikipedia.
+2. `POST /api/vision/recognize` xác thực và giữ quota nguyên tử/idempotent, sau đó backend gọi `/detect` nội bộ bằng token server-only. AI kiểm tra magic byte và giới hạn 10 MB, gọi Google Vision, bổ sung mô tả Wikipedia.
 3. Nếu có mô hình nội bộ: kết quả chỉ được chấp nhận khi Google Vision hoặc chữ trong ảnh cùng xác nhận; một địa danh khác do Google trả về sẽ **phủ quyết** mô hình. Kết quả chỉ có mô hình luôn là "dự đoán".
 4. Khi tên địa danh được xác nhận, ứng dụng mở trang địa điểm; backend trả tour và khách sạn **đang hoạt động cùng tỉnh** (`/api/places/{id}/services`). Địa chỉ không xác định được tỉnh thì không có dịch vụ nào bị suy đoán.
 

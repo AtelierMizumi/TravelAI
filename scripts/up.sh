@@ -9,7 +9,7 @@ set -a; . ./.env; set +a
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-travelai-prod}"
 
 ( cd apps/mobile
-  EXPO_PUBLIC_API_URL="$PUBLIC_ORIGIN/api" EXPO_PUBLIC_AI_API_URL="$PUBLIC_ORIGIN/ai" \
+  EXPO_PUBLIC_API_URL="$PUBLIC_ORIGIN/api" \
     npx expo export -p web --output-dir dist )
 
 # expo export recreates dist/, which orphans Caddy's bind mount: always recreate Caddy.

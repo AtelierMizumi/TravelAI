@@ -1,5 +1,4 @@
-import Constants from "expo-constants";
-import { Platform } from "react-native";
+import { apiBaseUrl, operationKey, sessionToken } from "./api";
 import { appendImagePart } from "./recognitionForm";
 
 export interface RecognitionResult {
@@ -27,27 +26,24 @@ export interface RecognitionResult {
   catalogCandidates?: { code: string; name: string; province: string; score: number }[];
 }
 
+// Read-only encyclopedia metadata; recognition uploads always use the backend.
 export function recognitionApiUrl() {
-  const configured = process.env.EXPO_PUBLIC_AI_API_URL?.trim();
-  if (configured) return configured.replace(/\/$/, "");
-  if (Platform.OS === "web")
-    return `${window.location.protocol}//${window.location.hostname}:8000`;
-  const hostUri = Constants.expoConfig?.hostUri;
-  if (hostUri) return `http://${new URL(`http://${hostUri}`).hostname}:8000`;
-  throw new Error(
-    "Chưa cấu hình EXPO_PUBLIC_AI_API_URL cho địa chỉ AI Service.",
-  );
+  return `${apiBaseUrl().replace(/\/api$/, "")}/ai`;
 }
 
 export async function recognizeImage(
   uri: string,
   signal: AbortSignal,
+  key = operationKey(),
 ): Promise<RecognitionResult> {
+  const token = sessionToken();
+  if (!token) throw new Error("Vui lòng đăng nhập để nhận diện ảnh theo hạn mức AI của bạn.");
   const body = new FormData();
   await appendImagePart(body, uri, signal);
   body.append("consent", "true");
-  const response = await fetch(`${recognitionApiUrl()}/detect`, {
+  const response = await fetch(`${apiBaseUrl()}/vision/recognize`, {
     method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Idempotency-Key": key },
     body,
     signal,
   });

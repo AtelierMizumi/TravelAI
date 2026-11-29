@@ -14,7 +14,7 @@ check() { # description expected actual
 
 check "GET / (web)"                         200 "$(code "$BASE/")"
 check "GET /api/places"                     200 "$(code "$BASE/api/places")"
-check "GET /ai/ (AI health)"                200 "$(code "$BASE/ai/")"
+check "GET /ai/ is private"                404 "$(code "$BASE/ai/")"
 check "GET /actuator/health hidden"         404 "$(code "$BASE/actuator/health")"
 check "GET /swagger-ui/index.html hidden"   404 "$(code "$BASE/swagger-ui/index.html")"
 check "GET /v3/api-docs hidden"             404 "$(code "$BASE/v3/api-docs")"
@@ -25,7 +25,6 @@ place_id=$(printf '%s' "$resolved" | python3 -c 'import sys,json; print(json.loa
 match=$(curl -sS -m 25 "$BASE/api/places/$place_id/services" 2>/dev/null \
   | python3 -c 'import sys,json; d=json.load(sys.stdin); print(d["province"]+"/"+d["matchType"])' 2>/dev/null || echo none)
 check "catalog resolves Chùa Cầu to its province" "Đà Nẵng/SAME_PROVINCE" "$match"
-check "AI health reports the local model status" ok "$(curl -sS -m 25 "$BASE/ai/" 2>/dev/null | grep -q localLandmarkModel && echo ok || echo missing)"
 
 if [ "${SEEDED:-1}" = 1 ]; then
   count() { curl -sS -m 25 "$BASE/api/$1" 2>/dev/null | python3 -c 'import sys,json; print(len(json.load(sys.stdin)))' 2>/dev/null || echo 0; }
@@ -44,6 +43,9 @@ acao=$(curl -sSI -m 25 -X OPTIONS "$BASE/api/places" -H "Origin: $EVIL" -H 'Acce
 [ -z "$acao" ] && check "CORS rejects $EVIL" ok ok || check "CORS rejects $EVIL" "no ACAO" "$acao"
 
 head -c $((11*1024*1024)) /dev/zero > "$tmp/big.jpg"
-check "11 MB upload to /ai/detect rejected" 413 "$(code -X POST "$BASE/ai/detect" -F "file=@$tmp/big.jpg;type=image/jpeg" -F consent=true)"
+check "public /ai/detect is closed" 404 "$(code -X POST "$BASE/ai/detect" -F "file=@$tmp/big.jpg;type=image/jpeg" -F consent=true)"
+
+head -c 3 "$tmp/big.jpg" > "$tmp/small.jpg"
+check "anonymous backend recognition is blocked" 401 "$(code -X POST "$BASE/api/vision/recognize" -F "file=@$tmp/small.jpg;type=image/jpeg" -F consent=true -H "Idempotency-Key: smoke")"
 
 exit $fail

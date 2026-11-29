@@ -3,8 +3,8 @@ import { MotionScroll } from "@/components/motion-scroll";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { Link, useFocusEffect } from "expo-router";
-import { api, sessionToken } from "@/services/api";
-import type { AiQuotaStatus, Place } from "@/services/types";
+import { api, operationKey } from "@/services/api";
+import type { Place } from "@/services/types";
 import * as Linking from "expo-linking";
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
@@ -107,26 +107,8 @@ export default function RecognitionScreen() {
     setPlaceQuery("");
     const timeout = setTimeout(() => controller.abort(), 90_000);
     try {
-      const hasSession = Boolean(sessionToken());
-      let quotaUnlimited = false;
-      if (hasSession) {
-        const quota = await api<AiQuotaStatus>("/monetization/ai-quota", {
-          signal: controller.signal,
-        });
-        quotaUnlimited = quota.unlimited;
-        if (!quota.unlimited && (quota.remaining ?? 0) <= 0) {
-          throw new Error(
-            `Bạn đã dùng hết ${quota.dailyLimit ?? 10} lượt AI miễn phí hôm nay. Nâng cấp gói TravelAI Plus hoặc Explorer VIP để mở không giới hạn.`,
-          );
-        }
-      }
-      const response = await recognizeImage(uri, controller.signal);
-      if (hasSession && !quotaUnlimited) {
-        await api<AiQuotaStatus>("/monetization/ai-quota/consume", {
-          method: "POST",
-          signal: controller.signal,
-        });
-      }
+      // Quota is admitted atomically by the authenticated backend gateway.
+      const response = await recognizeImage(uri, controller.signal, operationKey());
       if (!controller.signal.aborted) {
         setResult(response);
         const suggestion = suggestedPlaceQuery(response);
