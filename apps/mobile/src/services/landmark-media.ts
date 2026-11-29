@@ -1,12 +1,21 @@
 import { Platform } from "react-native";
 import type { Place } from "./types";
 // Verified Wikimedia catalogue photos. Native requires bundle the assets for offline use.
-// Only photos that exist in the repository are bundled; other landmarks fall back to the backend image URL.
 const bundled: Record<string, number> = {
   cau_long_bien: require("../../public/images/landmarks/cau_long_bien.jpg"),
   cau_rong: require("../../public/images/landmarks/cau_rong.jpg"),
   cau_vang: require("../../public/images/landmarks/cau_vang.jpg"),
   cho_ben_thanh: require("../../public/images/landmarks/cho_ben_thanh.jpg"),
+  chua_cau_hoi_an: require("../../public/images/landmarks/chua_cau_hoi_an.jpg"),
+  chua_mot_cot: require("../../public/images/landmarks/chua_mot_cot.jpg"),
+  chua_tran_quoc: require("../../public/images/landmarks/chua_tran_quoc.jpg"),
+  dinh_doc_lap: require("../../public/images/landmarks/dinh_doc_lap.jpg"),
+  ho_hoan_kiem: require("../../public/images/landmarks/ho_hoan_kiem.jpg"),
+  lang_khai_dinh: require("../../public/images/landmarks/lang_khai_dinh.jpg"),
+  lang_tu_duc: require("../../public/images/landmarks/lang_tu_duc.jpg"),
+  ngu_hanh_son: require("../../public/images/landmarks/ngu_hanh_son.jpg"),
+  nha_tho_duc_ba: require("../../public/images/landmarks/nha_tho_duc_ba.jpg"),
+  thanh_dia_my_son: require("../../public/images/landmarks/thanh_dia_my_son.jpg"),
 };
 const credits: Record<string, { url: string; source: string; text: string }> = {
   "cau_long_bien": {
@@ -80,16 +89,44 @@ const credits: Record<string, { url: string; source: string; text: string }> = {
     "text": "Chainwit. · CC BY 4.0"
   }
 };
-function catalogPhoto(place: Pick<Place, "landmarkCode" | "imageUrl">) {
+const LOCAL_WEB_IMAGES_BY_NAME: Record<string, string> = {
+  "vinh ha long": "/images/immersive/destinations/ha-long-hero-desktop.webp",
+  "ba na hills": "/images/journey/02-ba-na-clouds.jpg",
+  "hoi an": "/images/immersive/destinations/hoi-an-hero-desktop.webp",
+  "phu quoc": "/images/immersive/destinations/phu-quoc-hero-desktop.webp",
+  "ho guom": "/images/landmarks/ho_hoan_kiem.jpg",
+  "ha noi": "/images/immersive/destinations/ha-noi-hero-desktop.webp",
+  "nha tho": "/images/landmarks/nha_tho_duc_ba.jpg",
+  "nha tho duc ba": "/images/landmarks/nha_tho_duc_ba.jpg",
+  "dinh fansipan": "/images/journey/04-fansipan-clouds.jpg",
+  "kinh thanh hue": "/images/immersive/destinations/hue-hero-desktop.webp",
+  "cau rong da nang": "/images/landmarks/cau_rong.jpg",
+  "vinwonders nha trang": "/images/immersive/destinations/phu-quoc-hero-desktop.webp",
+};
+function normalizePlaceName(name?: string | null) {
+  return (name || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/đ/g, "d")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+function catalogPhoto(place: Pick<Place, "landmarkCode" | "imageUrl"> & { name?: string | null }) {
   const code = place.landmarkCode || "", credit = credits[code];
   const isCatalogDefault = !place.imageUrl || place.imageUrl === credit?.url || place.imageUrl.startsWith("https://images.unsplash.com/");
   return credit && bundled[code] && isCatalogDefault ? { code, credit } : null;
 }
-export function landmarkImage(place: Pick<Place, "landmarkCode" | "imageUrl">) {
+export function landmarkImage(place: Pick<Place, "landmarkCode" | "imageUrl"> & { name?: string | null }) {
   const photo = catalogPhoto(place);
   if (photo) return Platform.OS === "web" ? { uri: `/images/landmarks/${photo.code}.jpg` } : bundled[photo.code];
+  const localWeb =
+    !place.imageUrl || place.imageUrl.startsWith("https://images.unsplash.com/")
+      ? LOCAL_WEB_IMAGES_BY_NAME[normalizePlaceName(place.name)]
+      : undefined;
+  if (localWeb) return { uri: localWeb };
   return { uri: place.imageUrl || "" };
 }
-export function landmarkCredit(place: Pick<Place, "landmarkCode" | "imageUrl">) {
+export function landmarkCredit(place: Pick<Place, "landmarkCode" | "imageUrl"> & { name?: string | null }) {
   return catalogPhoto(place)?.credit;
 }
