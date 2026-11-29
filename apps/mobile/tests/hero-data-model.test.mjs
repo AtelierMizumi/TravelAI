@@ -205,3 +205,49 @@ test("resolveHeroDeepLink, buildHeroActionRoute, buildSingleDestinationModel, an
   const vip = checkHeroAiQuota({ unlimited: true, remaining: null, dailyLimit: null });
   assert.equal(vip.allowed, true);
 });
+
+test("buildHeroDestinationsFromApi derives catalog matching, titles, and stage bg from Place metadata without special-casing", () => {
+  const destinations = buildHeroDestinationsFromApi({
+    provinces: [],
+    places: [
+      {
+        id: 1,
+        name: "Chùa Cầu (Cầu Nhật Bản)",
+        landmarkCode: "chua_cau_hoi_an",
+        province: "Đà Nẵng",
+        description: "Di tích kiến trúc cổ kính tại Hội An",
+        imageUrl: "/images/landmarks/chua_cau_hoi_an.jpg",
+        heroOrder: 1,
+      },
+      {
+        id: 2,
+        name: "Lăng Khải Định (Ứng Lăng)",
+        landmarkCode: "lang_khai_dinh",
+        province: "Huế",
+        description: "Lăng tẩm triều Nguyễn",
+        imageUrl: "/images/landmarks/lang_khai_dinh.jpg",
+        heroOrder: 2,
+      },
+      {
+        id: 3,
+        name: "Cầu Rồng",
+        landmarkCode: "cau_rong",
+        province: "Đà Nẵng",
+        description: "Biểu tượng sông Hàn Đà Nẵng",
+        imageUrl: "/images/landmarks/cau_rong.jpg",
+        heroOrder: 4,
+      },
+    ],
+  });
+
+  const hoiAn = destinations.find((d) => d.slug === "hoi-an");
+  const hue = destinations.find((d) => d.slug === "hue");
+  const daNang = destinations.find((d) => d.province === "Đà Nẵng" && d.slug !== "hoi-an");
+
+  assert.ok(hoiAn && hue && daNang);
+  assert.equal(hoiAn.landmarks[0].name, "Chùa Cầu Hội An");
+  assert.equal(hue.landmarks[0].name, "Lăng Khải Định");
+  assert.equal(hoiAn.bg, "/images/hero-journey/HoiAn/mainHoiAn.jpg");
+  assert.equal(hue.bg, "/images/immersive/destinations/hue-hero-desktop.webp");
+  assert.ok(!hoiAn.landmarks.some((lm) => lm.name === "Cầu Rồng"));
+});
