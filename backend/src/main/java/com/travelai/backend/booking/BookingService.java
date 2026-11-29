@@ -308,7 +308,7 @@ public class BookingService {
         boolean waiveFee=current!=null && current.revision==1 && sub!=null && sub.waiveFirstRescheduleFee;
         long fee=current==null?0:(waiveFee?0:reschedulingFee(feeBasis));
         long total=current==null?Math.max(0L,Math.subtractExact(target.itineraryPrice(),memberDiscount)):Math.addExact(fee,difference);
-        return new Quote(target,original,fee,difference,total,charges,holidays.contains(target.start().atZone(VIETNAM).toLocalDate()),versions,discountPct,memberDiscount,tier,feeBasis);
+        return new Quote(target,original,fee,difference,total,charges,holidays.contains(target.start().atZone(VIETNAM).toLocalDate()),versions,discountPct,memberDiscount,tier,feeBasis,waiveFee);
     }
     private void checkCutoffs(Instant now,Reservation current,Itinerary target) {
         if(current==null) return;

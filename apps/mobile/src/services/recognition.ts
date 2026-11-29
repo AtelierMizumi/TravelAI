@@ -1,4 +1,5 @@
-import { apiBaseUrl, operationKey, sessionToken } from "./api";
+import { apiBaseUrl, notifySessionExpired, operationKey, sessionToken } from "./api";
+import { operationAttempt, type OperationAttempt } from "./attempt";
 import { appendImagePart } from "./recognitionForm";
 
 export interface RecognitionResult {
@@ -47,6 +48,7 @@ export async function recognizeImage(
     body,
     signal,
   });
+  if (response.status === 401) notifySessionExpired();
   const data = await response.json().catch(() => null);
   if (!response.ok)
     throw new Error(
@@ -60,4 +62,18 @@ export async function recognizeImage(
     throw new Error("AI Service trả kết quả không hợp lệ.");
   }
   return data;
+}
+
+/** Keep an unknown upload outcome retryable without a second provider dispatch. */
+export function createRecognitionSession() {
+  let attempt: OperationAttempt | null = null;
+  return {
+    reset() { attempt = null; },
+    async recognize(uri: string, signal: AbortSignal) {
+      attempt = operationAttempt(attempt, { uri }, operationKey);
+      const result = await recognizeImage(uri, signal, attempt.key);
+      attempt = null;
+      return result;
+    },
+  };
 }

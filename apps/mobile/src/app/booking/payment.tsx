@@ -214,7 +214,7 @@ export default function Payment() {
                   {money(data.quote.memberDiscount)}
                 </Text>
               )}
-              <RescheduleFee fee={data.quote.fee} tier={data.quote.memberTier} rescheduling={Boolean(data.originalItinerary)} />
+              <RescheduleFee fee={data.quote.fee} tier={data.quote.memberTier} rescheduling={Boolean(data.originalItinerary)} waived={data.quote.rescheduleFeeWaived} />
               {data.originalItinerary && data.quote.feeBasis !== undefined && (
                 <Text style={ui.text}>Cơ sở tính phí: số tiền đặt ban đầu thực trả sau ưu đãi {money(data.quote.feeBasis)}</Text>
               )}

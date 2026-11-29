@@ -7,7 +7,7 @@ ok()  { printf 'PASS  %s\n' "$1"; }
 bad() { printf 'FAIL  %s\n' "$1"; fail=1; }
 
 export POSTGRES_PASSWORD=x HOST_GCP_KEY=/dev/null HOST_MESSAGE_KEY=/dev/null \
-       CLOUDFLARE_TUNNEL_TOKEN=x PUBLIC_ORIGIN=https://travelai.example
+       AI_INTERNAL_TOKEN=synthetic-server-only CLOUDFLARE_TUNNEL_TOKEN=x PUBLIC_ORIGIN=https://travelai.example
 rendered=$(docker compose -f docker-compose.yml -f docker-compose.edge.yml config 2>&1) \
   && ok "compose config renders" || { bad "compose config renders"; echo "$rendered" | head -5; }
 

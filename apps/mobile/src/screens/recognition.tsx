@@ -3,7 +3,7 @@ import { MotionScroll } from "@/components/motion-scroll";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { Link, useFocusEffect } from "expo-router";
-import { api, operationKey } from "@/services/api";
+import { api } from "@/services/api";
 import type { Place } from "@/services/types";
 import * as Linking from "expo-linking";
 import * as ImagePicker from "expo-image-picker";
@@ -24,7 +24,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CapturePhoto } from "@/components/capture-photo";
 import { LiveScan } from "@/components/live-scan";
-import { recognizeImage, type RecognitionResult } from "@/services/recognition";
+import { createRecognitionSession, type RecognitionResult } from "@/services/recognition";
 import { searchPlaces } from "@/services/place-search";
 import { suggestedPlaceQuery } from "@/services/suggestion";
 import { prepareWebImage } from "@/services/webImage";
@@ -56,6 +56,7 @@ export default function RecognitionScreen() {
   const [showLiveScan, setShowLiveScan] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
   const pending = useRef<AbortController | null>(null);
+  const [recognitionSession] = useState(createRecognitionSession);
 
   useEffect(() => () => pending.current?.abort(), []);
   useFocusEffect(useCallback(() => () => {
@@ -85,6 +86,7 @@ export default function RecognitionScreen() {
         Platform.OS === "web"
           ? await prepareWebImage(imageUri)
           : await prepareNativeImage({ uri: imageUri, width, height });
+      recognitionSession.reset();
       setUri(preparedUri);
       setConsent(false);
       setResult(null);
@@ -108,7 +110,7 @@ export default function RecognitionScreen() {
     const timeout = setTimeout(() => controller.abort(), 90_000);
     try {
       // Quota is admitted atomically by the authenticated backend gateway.
-      const response = await recognizeImage(uri, controller.signal, operationKey());
+      const response = await recognitionSession.recognize(uri, controller.signal);
       if (!controller.signal.aborted) {
         setResult(response);
         const suggestion = suggestedPlaceQuery(response);
