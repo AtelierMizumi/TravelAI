@@ -79,6 +79,13 @@ class VisionGateIntegrationTest {
         mvc.perform(post("/api/ai/detect").header("Authorization",token)).andExpect(status().isGone());
         assertEquals(0, calls.get());
     }
+    @Test void missingMultipartFieldsAndKeyAreProblemDetailsWithoutAdmission() throws Exception {
+        mvc.perform(multipart("/api/vision/recognize").file(image()).param("consent","true").header("Authorization",token))
+                .andExpect(status().isBadRequest()).andExpect(content().contentTypeCompatibleWith("application/problem+json"));
+        mvc.perform(multipart("/api/vision/recognize").param("consent","true").header("Authorization",token).header("Idempotency-Key","missing-file"))
+                .andExpect(status().isBadRequest()).andExpect(content().contentTypeCompatibleWith("application/problem+json"));
+        assertEquals(0,calls.get()); assertEquals(0,monetization.getAiQuota(actor).get("usedToday"));
+    }
     @Test void quotaGateAndReplayUseRealDatabase() throws Exception {
         assertEquals(200, send(token, "same-request"));
         assertEquals(200, send(token, "same-request"));

@@ -55,7 +55,7 @@ public class VisionGateway {
                 outcome=data!=null && data.path("success").isBoolean() && data.path("description").isTextual()
                         ? new VisionRequestLedger.Outcome(200,result.body()) : failure(502,"Invalid recognition response");
             }
-        } catch(HttpTimeoutException e) { outcome=failure(504,"Recognition timed out; retry with the same Idempotency-Key"); }
+        } catch(HttpTimeoutException e) { outcome=failure(504,"Recognition timed out. Retry to retrieve this attempt; selecting the image again starts a new quota attempt"); }
           catch(InterruptedException e) { Thread.currentThread().interrupt();outcome=failure(502,"Recognition interrupted"); }
           catch(IOException e) { outcome=failure(502,"Recognition unavailable"); }
         ledger.complete(id,outcome);
