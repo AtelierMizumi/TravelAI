@@ -143,6 +143,7 @@ class MonetizationIntegrationTest {
         var review=bookingService.review(traveler,new ReviewInput(offeringId,bookingId,1L,departureTwo,null,null,1,List.of("A2"),null,null),key());
         var quote=json.valueToTree(review.get("quote"));
         assertEquals(tier.equals("VIP")?0L:chargedFee,quote.path("fee").asLong());
+        assertEquals(tier.equals("VIP"),quote.path("rescheduleFeeWaived").asBoolean());
         assertEquals(paid,quote.path("feeBasis").asLong(),"Quote must expose the historical amount actually paid, never catalog price");
         if(tier.equals("VIP")) {
             var changed=bookingService.pay(traveler,(String)review.get("id"),new PayInput((String)review.get("digest"),true,(String)card.get("cardId"),(String)card.get("testCvv")),key());
