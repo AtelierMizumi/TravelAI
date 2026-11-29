@@ -29,8 +29,9 @@ function createMemoryStorage(initial = {}) {
 function createFakeEl(classes = []) {
   const classSet = new Set(classes);
   const styleMap = new Map();
+  const children = [];
   let removed = false;
-  return {
+  const el = {
     className: classes.join(' '),
     classList: {
       add(...xs) { xs.forEach((x) => classSet.add(x)); },
@@ -57,18 +58,32 @@ function createFakeEl(classes = []) {
     innerHTML: '',
     hidden: false,
     dataset: {},
+    parentNode: null,
+    children,
     setAttribute() {},
     removeAttribute() {},
     addEventListener() {},
     removeEventListener() {},
+    appendChild(child) {
+      child.parentNode = el;
+      children.push(child);
+      return child;
+    },
     querySelectorAll() { return []; },
     querySelector() { return null; },
     getBoundingClientRect() {
       return { left: 100, top: 200, width: 300, height: 80, right: 400 };
     },
-    remove() { removed = true; },
+    remove() {
+      removed = true;
+      if (el.parentNode?.children) {
+        const idx = el.parentNode.children.indexOf(el);
+        if (idx >= 0) el.parentNode.children.splice(idx, 1);
+      }
+    },
     get isRemoved() { return removed; }
   };
+  return el;
 }
 
 test('shouldSkipIntro skips for page mode, ?skipIntro=1, deepLink, or seen session', () => {
@@ -203,11 +218,11 @@ test('createPetals caps particles, respects reduced motion, and cleans up listen
   }
 });
 
-test('initDestinationFrames wires cursor-lit title, single petals/cursor, and tears down cleanly in destroy()', () => {
+test('initDestinationFrames mounts cursor/petals inside root, tracks pointer, and tears down cleanly in destroy()', () => {
   const prevWindow = globalThis.window;
   const prevDocument = globalThis.document;
   const winListeners = new Map();
-  const appended = [];
+  const bodyAppended = [];
 
   globalThis.window = {
     innerWidth: 1440,
@@ -226,9 +241,11 @@ test('initDestinationFrames wires cursor-lit title, single petals/cursor, and te
   };
   globalThis.document = {
     body: {
-      appendChild(node) { appended.push(node); }
+      appendChild(node) { bodyAppended.push(node); }
     },
-    querySelectorAll: () => [],
+    querySelectorAll() {
+      throw new Error('Must not query global DOM for .hj-cursor or .hj-petals');
+    },
     createElement: (tag) => {
       const el = createFakeEl([tag]);
       if (tag === 'canvas') {
@@ -243,7 +260,7 @@ test('initDestinationFrames wires cursor-lit title, single petals/cursor, and te
     }
   };
 
-  try {
+  function makeRoot() {
     const nodes = {
       '.hj-stage': createFakeEl(['hj-stage']),
       '.hj-bg__img': createFakeEl(['hj-bg__img']),
@@ -271,23 +288,60 @@ test('initDestinationFrames wires cursor-lit title, single petals/cursor, and te
     };
     const root = createFakeEl();
     root.querySelector = (sel) => nodes[sel] || null;
+    root._nodes = nodes;
+    return root;
+  }
 
+  try {
+    const root = makeRoot();
     const ctrl = initDestinationFrames({ root, mode: 'hero' });
     assert.equal(ctrl.getState().skipIntro, true);
     assert.equal(ctrl.getState().kenBurnsRunning, true);
-    assert.equal(appended.filter((n) => n.className === 'hj-cursor').length, 1);
-    assert.equal(appended.filter((n) => n.className === 'hj-petals').length, 1);
+    assert.equal(bodyAppended.length, 0, 'overlays mount inside root instead of document.body');
+    const cursorNode = root.children.find((n) => n.className === 'hj-cursor');
+    const petalsNode = root.children.find((n) => n.className === 'hj-petals');
+    assert.ok(cursorNode, 'cursor mounted in root');
+    assert.ok(petalsNode, 'petals mounted in root');
 
     const moveHandlers = [...(winListeners.get('pointermove') || [])];
     assert.equal(moveHandlers.length, 1);
     moveHandlers[0]({ pointerType: 'mouse', clientX: 220, clientY: 235 });
-    assert.equal(nodes['.hj-title-lit'].style.getPropertyValue('--mx'), '120px');
-    assert.equal(nodes['.hj-title-lit'].style.getPropertyValue('--my'), '35px');
+    assert.equal(root._nodes['.hj-title-lit'].style.getPropertyValue('--mx'), '120px');
+    assert.equal(root._nodes['.hj-title-lit'].style.getPropertyValue('--my'), '35px');
 
     ctrl.destroy();
     assert.equal(winListeners.get('pointermove')?.size || 0, 0);
     assert.equal(winListeners.get('resize')?.size || 0, 0);
-    assert.equal(appended.every((n) => n.isRemoved), true);
+    assert.equal(cursorNode.isRemoved, true);
+    assert.equal(petalsNode.isRemoved, true);
+
+    // Two overlapping instances isolate their own cursor & petals nodes
+    const rootA = makeRoot();
+    const rootB = makeRoot();
+    const ctrlA = initDestinationFrames({ root: rootA, mode: 'hero' });
+    const ctrlB = initDestinationFrames({ root: rootB, mode: 'page' });
+
+    const cursorA = rootA.children.find((n) => n.className === 'hj-cursor');
+    const petalsA = rootA.children.find((n) => n.className === 'hj-petals');
+    const cursorB = rootB.children.find((n) => n.className === 'hj-cursor');
+    const petalsB = rootB.children.find((n) => n.className === 'hj-petals');
+    assert.ok(cursorA && petalsA && cursorB && petalsB);
+    assert.notEqual(cursorA, cursorB);
+    assert.notEqual(petalsA, petalsB);
+    assert.equal(cursorA.isRemoved, false, 'mounting B must not remove A overlays');
+    assert.equal(petalsA.isRemoved, false);
+
+    ctrlA.destroy();
+    assert.equal(cursorA.isRemoved, true);
+    assert.equal(petalsA.isRemoved, true);
+    assert.equal(cursorB.isRemoved, false, 'destroying A keeps B overlays intact');
+    assert.equal(petalsB.isRemoved, false);
+
+    ctrlB.destroy();
+    assert.equal(cursorB.isRemoved, true);
+    assert.equal(petalsB.isRemoved, true);
+    assert.equal(winListeners.get('pointermove')?.size || 0, 0);
+    assert.equal(winListeners.get('resize')?.size || 0, 0);
   } finally {
     globalThis.window = prevWindow;
     globalThis.document = prevDocument;

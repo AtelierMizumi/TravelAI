@@ -518,10 +518,8 @@ export function initDestinationFrames({
   const kenBurns = createKenBurnsController(bgImgEl, { reduceMotion });
   kenBurns.start();
 
-  const hasBody = typeof document !== 'undefined' && Boolean(document.body);
-  if (hasBody && typeof document.querySelectorAll === 'function') {
-    document.querySelectorAll('.hj-cursor, .hj-petals').forEach((el) => el.remove());
-  }
+  const canCreateDom = typeof document !== 'undefined' && typeof document.createElement === 'function';
+  const canAppendOverlay = canCreateDom && typeof root.appendChild === 'function';
 
   const finePointer = Boolean(window.matchMedia?.('(hover: hover) and (pointer: fine)').matches);
   let cursor = null;
@@ -532,12 +530,12 @@ export function initDestinationFrames({
   let onWindowPointerMove = null;
 
   if (finePointer) {
-    if (hasBody) {
+    if (canAppendOverlay) {
       cursor = document.createElement('div');
       cursor.className = 'hj-cursor';
       cursor.setAttribute?.('aria-hidden', 'true');
       cursor.innerHTML = '<span>Xem</span>';
-      document.body.appendChild(cursor);
+      root.appendChild(cursor);
     }
     onWindowPointerMove = (e) => {
       if (destroyed) return;
@@ -553,11 +551,12 @@ export function initDestinationFrames({
   }
 
   let petals = null;
-  if (hasBody && !reduceMotion) {
-    const petalsCanvas = document.createElement('canvas');
+  let petalsCanvas = null;
+  if (canAppendOverlay && !reduceMotion) {
+    petalsCanvas = document.createElement('canvas');
     petalsCanvas.className = 'hj-petals';
     petalsCanvas.setAttribute?.('aria-hidden', 'true');
-    document.body.appendChild(petalsCanvas);
+    root.appendChild(petalsCanvas);
     petals = createPetals(petalsCanvas, isHero ? 42 : 24);
   }
 
@@ -817,6 +816,8 @@ export function initDestinationFrames({
       frames = null;
       petals?.destroy();
       petals = null;
+      petalsCanvas?.remove?.();
+      petalsCanvas = null;
       cursor?.remove?.();
       cursor = null;
       if (isHero) onHeroActiveChange(false);
