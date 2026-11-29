@@ -23,7 +23,7 @@ export default function Policy() {
       <Card>
         <Text style={ui.heading}>Đổi lịch</Text>
         <Text style={ui.text}>
-          Đổi lịch thành công có phí SIMULATED bằng 20% số tiền đặt ban đầu.
+          Đổi lịch thành công có phí SIMULATED bằng 20% số tiền đặt ban đầu thực trả sau ưu đãi.
           Chênh lệch dương chỉ áp dụng cho ngày dịch vụ mới thuộc ngày lễ chính
           thức Việt Nam; không hoàn chênh lệch âm. Tổng tiền và điều kiện được
           hiển thị trước khi xác nhận.

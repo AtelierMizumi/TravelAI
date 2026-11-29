@@ -39,10 +39,10 @@ public final class BookingContracts {
                             List<Resource> resources, long itineraryPrice, int changeHours) {}
     public record Quote(Itinerary itinerary, long originalAmount, long fee, long holidayDifference,
                         long total, List<NightCharge> nights, boolean holiday, Map<Integer,String> calendarVersions,
-                        int memberDiscountPercent, long memberDiscount, String memberTier) {
+                        int memberDiscountPercent, long memberDiscount, String memberTier, long feeBasis) {
         public Quote(Itinerary itinerary, long originalAmount, long fee, long holidayDifference,
                      long total, List<NightCharge> nights, boolean holiday, Map<Integer,String> calendarVersions) {
-            this(itinerary, originalAmount, fee, holidayDifference, total, nights, holiday, calendarVersions, 0, 0L, "FREE");
+            this(itinerary, originalAmount, fee, holidayDifference, total, nights, holiday, calendarVersions, 0, 0L, "FREE", 0L);
         }
     }
     public record SubscriptionPurchaseInput(String planCode, String cardId, String testCvv, boolean confirmed) {}

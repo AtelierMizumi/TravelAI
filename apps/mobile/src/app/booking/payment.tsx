@@ -1,3 +1,4 @@
+import { RescheduleFee } from "@/components/reschedule-fee";
 import { PaymentResult } from "@/components/payment-result";
 import { operationAttempt } from "@/services/attempt";
 import { useLocalSearchParams } from "expo-router";
@@ -204,7 +205,7 @@ export default function Payment() {
                 thanh toán.
               </Text>
               <Text style={ui.text}>
-                Giá đặt ban đầu {money(data.quote.originalAmount)}
+                Giá đặt ban đầu trước ưu đãi {money(data.quote.originalAmount)}
               </Text>
               {!!data.quote.memberDiscount && data.quote.memberDiscount > 0 && (
                 <Text style={[ui.text, { color: "#047857", fontWeight: "700" }]}>
@@ -213,16 +214,10 @@ export default function Payment() {
                   {money(data.quote.memberDiscount)}
                 </Text>
               )}
-              <Text style={ui.text}>
-                Phí đổi lịch 20% giá ban đầu {money(data.quote.fee)}
-                {data.originalItinerary &&
-                data.quote.fee === 0 &&
-                data.quote.originalAmount > 0 &&
-                data.quote.memberTier &&
-                data.quote.memberTier !== "FREE"
-                  ? ` (Đã miễn phí đổi lịch lần đầu theo đặc quyền ${data.quote.memberTier})`
-                  : ""}
-              </Text>
+              <RescheduleFee fee={data.quote.fee} tier={data.quote.memberTier} rescheduling={Boolean(data.originalItinerary)} />
+              {data.originalItinerary && data.quote.feeBasis !== undefined && (
+                <Text style={ui.text}>Cơ sở tính phí: số tiền đặt ban đầu thực trả sau ưu đãi {money(data.quote.feeBasis)}</Text>
+              )}
               <Text style={ui.text}>
                 Phân loại ngày đến{" "}
                 {data.quote.holiday
@@ -282,7 +277,7 @@ export default function Payment() {
                 />
                 <Text style={[ui.text, { flex: 1 }]}>
                   Tôi xác nhận dịch vụ, lịch, số khách, chỗ chọn, tổng tiền
-                  SIMULATED và chính sách hủy.
+                  SIMULATED, phí đổi lịch dựa trên số tiền đặt ban đầu thực trả sau ưu đãi và chính sách hủy.
                 </Text>
               </View>
               <Action

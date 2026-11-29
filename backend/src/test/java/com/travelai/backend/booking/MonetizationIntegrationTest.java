@@ -126,6 +126,30 @@ class MonetizationIntegrationTest {
         return UUID.randomUUID().toString();
     }
 
+    @Test void freeRescheduleKeepsInitialPaidBasisWhenCatalogChanges() { checkHistoricalFee("FREE",500_000L,100_000L); }
+    @Test void plusRescheduleKeepsDiscountedInitialPaidBasisWhenCatalogChanges() { checkHistoricalFee("PLUS",475_000L,95_000L); }
+    @Test void vipSecondRescheduleKeepsInitialPaidBasisAndPaymentHistory() { checkHistoricalFee("VIP",450_000L,90_000L); }
+    private void checkHistoricalFee(String tier,long paid,long chargedFee) {
+        if(!tier.equals("FREE")) monetizationService.purchaseSubscription(traveler,new SubscriptionPurchaseInput(
+                tier,(String)card.get("cardId"),(String)card.get("testCvv"),true),key());
+        var booked=guardBooking();
+        assertEquals(paid,((Number)booked.get("totalPaid")).longValue());
+        String bookingId=(String)booked.get("id");
+        String historyBefore=json.valueToTree(bookingService.history(traveler,bookingId)).toString();
+        activeTour.setPrice(9_000_000.0); tours.saveAndFlush(activeTour);
+        var review=bookingService.review(traveler,new ReviewInput(offeringId,bookingId,1L,departureTwo,null,null,1,List.of("A2"),null,null),key());
+        var quote=json.valueToTree(review.get("quote"));
+        assertEquals(tier.equals("VIP")?0L:chargedFee,quote.path("fee").asLong());
+        assertEquals(paid,quote.path("feeBasis").asLong(),"Quote must expose the historical amount actually paid, never catalog price");
+        if(tier.equals("VIP")) {
+            var changed=bookingService.pay(traveler,(String)review.get("id"),new PayInput((String)review.get("digest"),true,(String)card.get("cardId"),(String)card.get("testCvv")),key());
+            var second=bookingService.review(traveler,new ReviewInput(offeringId,bookingId,((Number)changed.get("revision")).longValue(),departureOne,null,null,1,List.of("A1"),null,null),key());
+            assertEquals(chargedFee,json.valueToTree(second.get("quote")).path("fee").asLong());
+            assertEquals(paid,json.valueToTree(second.get("quote")).path("feeBasis").asLong());
+        } else assertEquals(historyBefore,json.valueToTree(bookingService.history(traveler,bookingId)).toString());
+        assertEquals(paid,jdbc.queryForObject("select amount from simulated_transactions where reservation_id=? and kind='CHARGE' order by created_at,id limit 1",Long.class,bookingId));
+    }
+
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private Map<String, Object> guardBooking() {
