@@ -239,7 +239,7 @@ test('createDetail renders postcard, membership pricing, Esc/backdrop/close focu
     assert.equal(stage.inert, true);
     assert.equal(stage.getAttribute('aria-hidden'), 'true');
     assert.match(nodes['.hj-dt-member-box'].innerHTML, /900\.000₫/);
-    assert.match(nodes['.hj-dt-foot'].innerHTML, /Lên lịch trình VIP/);
+    assert.match(nodes['.hj-detail__foot'].innerHTML, /Lên lịch trình VIP/);
 
     // Postcard live editor updates text and removes is-empty
     nodes['.hj-dt-note'].value = 'Hoàng hôn Hội An tuyệt đẹp';
@@ -413,7 +413,7 @@ test('initDestinationFrames wires .hj-icard selection, Chi tiet portal drawer, i
 test('detail markup includes dialog role and style.css defines drawer/icard rules without blue hexes', () => {
   const markup = buildDetailMarkup();
   assert.match(markup, /role="dialog" aria-modal="true"/);
-  assert.match(markup, /class="hj-dt-member-box"[^>]*hidden/);
+  assert.match(markup, /hj-dt-member-box"[^>]*hidden/);
   assert.match(markup, /class="hj-dt-note"/);
 
   const css = fs.readFileSync(path.resolve(import.meta.dirname, '../src/hero-journey/style.css'), 'utf8');
