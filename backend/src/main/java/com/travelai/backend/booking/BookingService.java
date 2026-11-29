@@ -172,7 +172,9 @@ public class BookingService {
         return em.createQuery("select distinct c.bankName from BankCard c order by c.bankName",String.class).getResultList();
     }
     public Map<String,Object> cardStatus(SessionService.Actor actor,String syntheticId,String status) {
-        actor.requireAdmin(); lock(); require(Set.of("ACTIVE","LOCKED","SUSPENDED","CLOSED").contains(status),"Invalid card status");
+        actor.requireAdmin();
+        require(status != null && Set.of("ACTIVE","LOCKED","SUSPENDED","CLOSED").contains(status),"Invalid card status");
+        lock();
         BankCard card=card(syntheticId); require(card!=null,"Unknown synthetic card"); card.status=status;
         return Map.of("simulation","SIMULATED","cardId",identifier(card),"status",card.status);
     }
@@ -362,6 +364,8 @@ public class BookingService {
                 .getResultStream().findFirst().map(c->holidayDates(c).contains(date)).orElse(false);
     }
     public Map<String,Object> cancel(SessionService.Actor actor,String id,CancelInput input,String key) {
+        require(input != null && input.reason() != null && Set.of("VOLUNTARY", "SERVICE_UNAVAILABLE").contains(input.reason()), "Cancellation reason must be VOLUNTARY or SERVICE_UNAVAILABLE");
+        if ("SERVICE_UNAVAILABLE".equals(input.reason())) actor.requireAdmin();
         lock(); Instant now=clock.instant(); expire(now);
         return once(actor,"CANCEL",key,Map.of("booking",id,"reason",Objects.toString(input.reason(),"")),()-> {
             Reservation booking=owned(actor,id); requireStatus(booking,"CONFIRMED"); Itinerary itinerary=read(booking.itinerary,Itinerary.class);
@@ -401,7 +405,9 @@ public class BookingService {
         });
     }
     public Map<String,Object> noShow(SessionService.Actor actor,String id,NoShowInput input,String key) {
-        actor.requireAdmin(); lock(); Instant now=clock.instant(); expire(now);
+        actor.requireAdmin();
+        require(input != null && input.reason() != null && !input.reason().isBlank(), "No-show reason required");
+        lock(); Instant now=clock.instant(); expire(now);
         return once(actor,"NO_SHOW",key,Map.of("booking",id,"input",input),()-> {
             require(input.reason()!=null&&!input.reason().isBlank(),"No-show reason required");
             Reservation booking=find(Reservation.class,id); requireStatus(booking,"CONFIRMED"); Itinerary i=read(booking.itinerary,Itinerary.class);

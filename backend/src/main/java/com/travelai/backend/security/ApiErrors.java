@@ -9,10 +9,21 @@ import java.util.Map;
 public class ApiErrors {
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<?> status(ResponseStatusException ex) {
-        return ResponseEntity.status(ex.getStatusCode()).body(Map.of("message",ex.getReason()==null?"Request rejected":ex.getReason(),"code",ex.getStatusCode().value()));
+        return problem(ex.getStatusCode(), ex.getReason()==null?"Request rejected":ex.getReason());
+    }
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    public ResponseEntity<?> unreadable() {
+        return problem(HttpStatus.BAD_REQUEST, "A valid JSON request body is required");
+    }
+    private ResponseEntity<?> problem(HttpStatusCode status, String detail) {
+        String safeDetail = detail == null ? "Request rejected" : detail;
+        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(Map.of(
+                "type", "about:blank", "title", HttpStatus.valueOf(status.value()).getReasonPhrase(),
+                "status", status.value(), "detail", safeDetail,
+                "message", safeDetail, "code", status.value()));
     }
     @ExceptionHandler({IllegalArgumentException.class,ArithmeticException.class})
     public ResponseEntity<?> invalid(RuntimeException ex) {
-        return ResponseEntity.badRequest().body(Map.of("message",ex instanceof ArithmeticException?"Amount or duration exceeds supported arithmetic":ex.getMessage(),"code",400));
+        return problem(HttpStatus.BAD_REQUEST, ex instanceof ArithmeticException?"Amount or duration exceeds supported arithmetic":ex.getMessage());
     }
 }
