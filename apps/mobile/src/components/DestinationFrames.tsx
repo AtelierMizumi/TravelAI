@@ -173,10 +173,10 @@ export function DestinationFrames({
   return (
     <View style={styles.root} testID={`destination-frames-${mode}`}>
       <View style={[styles.banner, !isHero && styles.bannerPage]}>
-        {activeDest.hero ? (
+        {activeDest.bg ? (
           <Image
-            source={{ uri: activeDest.hero }}
-            style={StyleSheet.absoluteFillObject}
+            source={{ uri: activeDest.bg }}
+            style={StyleSheet.absoluteFill}
             contentFit="cover"
           />
         ) : null}
@@ -186,9 +186,9 @@ export function DestinationFrames({
           {isHero && greetingName ? (
             <Text style={styles.greeting}>Xin chào {greetingName}</Text>
           ) : null}
-          <Text style={styles.kicker}>{activeDest.kicker || activeDest.province}</Text>
-          <Text style={styles.title}>{activeDest.name}</Text>
-          <Text style={styles.sub}>{activeDest.sub}</Text>
+          <Text style={styles.kicker}>{activeDest.region || activeDest.province}</Text>
+          <Text style={styles.title}>{activeDest.key}</Text>
+          <Text style={styles.sub}>{activeDest.line}</Text>
 
           {isHero && effectiveDestinations.length > 1 ? (
             <View style={styles.stageRow}>
@@ -207,7 +207,7 @@ export function DestinationFrames({
                       active && { backgroundColor: accentColor, borderColor: accentColor },
                     ]}
                   >
-                    <Text style={styles.stagePillText}>{item.name}</Text>
+                    <Text style={styles.stagePillText}>{item.key}</Text>
                   </Pressable>
                 );
               })}
@@ -217,7 +217,7 @@ export function DestinationFrames({
       </View>
 
       <View style={styles.railsWrap}>
-        <Text style={styles.railLabel}>Thắng cảnh · {activeDest.name}</Text>
+        <Text style={styles.railLabel}>Thắng cảnh · {activeDest.key}</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.railRow}>
           {activeDest.landmarks.map((item, idx) => {
             const isSelected = selected?.kind === "landmark" && selected.item.id === item.id;
@@ -243,7 +243,7 @@ export function DestinationFrames({
           })}
         </ScrollView>
 
-        <Text style={styles.railLabel}>Ẩm thực địa phương · {activeDest.name}</Text>
+        <Text style={styles.railLabel}>Ẩm thực địa phương · {activeDest.key}</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.railRow}>
           {activeDest.dishes.map((item, idx) => {
             const isSelected = selected?.kind === "dish" && selected.item.id === item.id;
@@ -279,7 +279,7 @@ export function DestinationFrames({
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard} testID="destination-frames-detail-card">
             <Text style={[styles.modalKicker, { color: accentColor }]}>
-              {selected?.kind === "dish" ? "Ẩm thực" : "Thắng cảnh"} · {activeDest.name}
+              {selected?.kind === "dish" ? "Ẩm thực" : "Thắng cảnh"} · {activeDest.key}
             </Text>
             <Text style={styles.modalTitle}>{selected?.item.name}</Text>
             <Text style={styles.modalBody}>{selected?.item.short || selected?.item.desc}</Text>
@@ -292,12 +292,12 @@ export function DestinationFrames({
                   handleAction({
                     type: "map",
                     dest: activeDest.slug,
-                    destName: activeDest.name,
+                    destName: activeDest.key,
                     province: activeDest.province,
                     itemName: selected.item.name,
-                    placeId: selected.item.placeId,
-                    latitude: selected.item.latitude ?? null,
-                    longitude: selected.item.longitude ?? null,
+                    placeId: selected.kind === "landmark" ? selected.item.placeId : undefined,
+                    latitude: selected.kind === "landmark" ? selected.item.latitude ?? null : null,
+                    longitude: selected.kind === "landmark" ? selected.item.longitude ?? null : null,
                     mapUrl: selected.item.mapUrl,
                   })
                 }
@@ -333,7 +333,11 @@ const styles = StyleSheet.create({
     borderRadius: 18,
   },
   scrim: {
-    ...StyleSheet.absoluteFillObject,
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
     backgroundColor: PALETTE.overlay,
   },
   headerBlock: {

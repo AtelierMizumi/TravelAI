@@ -24,16 +24,19 @@ jest.mock('../../src/context/auth', () => ({
 import { DestinationFrames } from '../../src/components/DestinationFrames';
 
 const SAMPLE_DEST: HeroDestination = {
-  id: 'hoi-an',
   slug: 'hoi-an',
-  name: 'Hội An',
+  tourQuery: 'Hội An',
   province: 'Đà Nẵng',
-  kicker: 'Di sản phố cổ',
-  sub: 'Đèn lồng thắp sáng bên sông Hoài',
+  key: 'Hội An',
+  region: 'Di sản phố cổ',
+  bg: '/images/hero-journey/HoiAn/mainHoiAn.jpg',
+  line: 'Đèn lồng thắp sáng bên sông Hoài',
+  ink: '#2B2118',
   accent: '#C8643C',
-  accentLight: '#F2B863',
-  hero: '/images/hero-journey/HoiAn/mainHoiAn.jpg',
-  tour: { title: 'Tour Hội An', price: '850.000₫', duration: '1 ngày' },
+  dark: false,
+  heroOrder: 1,
+  tours: [],
+  hotels: [],
   landmarks: [
     {
       id: 'chua-cau',
@@ -44,6 +47,8 @@ const SAMPLE_DEST: HeroDestination = {
       history: 'Xây dựng đầu thế kỷ 17.',
       hours: '07:00 - 21:00',
       price: 'Miễn phí',
+      address: 'Nguyễn Thị Minh Khai, Hội An',
+      mapUrl: 'https://maps.google.com/?q=Chua+Cau+Hoi+An',
     },
   ],
   dishes: [
@@ -56,6 +61,7 @@ const SAMPLE_DEST: HeroDestination = {
       taste: 'Đậm đà, thơm thảo mộc.',
       price: '45.000₫',
       whereToEat: 'Phố cổ Hội An',
+      mapUrl: 'https://maps.google.com/?q=Cao+Lau+Hoi+An',
     },
   ],
 };

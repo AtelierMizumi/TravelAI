@@ -181,6 +181,8 @@ export function initDestinationFrames({
     `;
   }
 
+  const destTitle = (dest) => dest?.key || dest?.name || dest?.province || '';
+
   function renderStageNav() {
     if (!navEl) return;
     if (!isHero || list.length <= 1) {
@@ -190,7 +192,7 @@ export function initDestinationFrames({
     navEl.innerHTML = list
       .map(
         (d, idx) =>
-          `<button type="button" class="hj-stage-nav__dot ${idx === stageIndex ? 'is-active' : ''}" data-stage="${idx}" aria-pressed="${idx === stageIndex}">${escapeHtml(d.name)}</button>`
+          `<button type="button" class="hj-stage-nav__dot ${idx === stageIndex ? 'is-active' : ''}" data-stage="${idx}" aria-pressed="${idx === stageIndex}">${escapeHtml(destTitle(d))}</button>`
       )
       .join('');
   }
@@ -239,7 +241,8 @@ export function initDestinationFrames({
     if (!cardEl || !item) return;
     const dest = currentDest();
     const isLandmark = side === 'left';
-    cardKickerEl.textContent = isLandmark ? `Thắng cảnh · ${dest.name}` : `Ẩm thực · ${dest.name}`;
+    const label = destTitle(dest);
+    cardKickerEl.textContent = isLandmark ? `Thắng cảnh · ${label}` : `Ẩm thực · ${label}`;
     cardTitleEl.textContent = item.name || '';
     cardShortEl.textContent = item.short || item.desc || '';
     cardMetaEl.textContent = isLandmark
@@ -254,8 +257,8 @@ export function initDestinationFrames({
       buttons.push(
         `<button type="button" class="hj-btn" data-action="ai-heritage">Hỏi AI về ${isLandmark ? 'di sản' : 'món'} này</button>`
       );
-      if (item.isSponsored && item.sponsoredCampaignId) {
-        onSponsoredImpression(item.sponsoredCampaignId);
+      if (item.isSponsored && (item.campaignId || item.sponsoredCampaignId)) {
+        onSponsoredImpression(item.campaignId || item.sponsoredCampaignId);
       }
     }
     cardActionsEl.innerHTML = buttons.join('');
@@ -266,18 +269,20 @@ export function initDestinationFrames({
 
   function applyDestinationChrome(dest) {
     if (!dest) return;
+    const label = destTitle(dest);
+    const heroImg = dest.bg || dest.hero || '';
     if (dest.accent) {
       root.style.setProperty('--hero-accent', dest.accent);
     }
-    if (kickerEl) kickerEl.textContent = dest.kicker || dest.province || '';
-    if (titleBaseEl) titleBaseEl.textContent = dest.name || '';
-    if (titleLitEl) titleLitEl.textContent = dest.name || '';
-    if (subEl) subEl.textContent = dest.sub || '';
-    if (bgImgEl && dest.hero) {
-      applyImageSource(bgImgEl, dest.hero, {
-        alt: dest.name || '',
+    if (kickerEl) kickerEl.textContent = dest.region || dest.kicker || dest.province || '';
+    if (titleBaseEl) titleBaseEl.textContent = label;
+    if (titleLitEl) titleLitEl.textContent = label;
+    if (subEl) subEl.textContent = dest.line || dest.sub || '';
+    if (bgImgEl && heroImg) {
+      applyImageSource(bgImgEl, heroImg, {
+        alt: label,
         sizes: '100vw',
-        fallbackLabel: dest.name || ''
+        fallbackLabel: label
       });
     }
     renderStageNav();
@@ -449,7 +454,7 @@ export function initDestinationFrames({
       onNavigate({
         type: 'map',
         dest: dest.slug,
-        destName: dest.name,
+        destName: destTitle(dest),
         province: dest.province,
         itemName: item.name,
         placeId: item.placeId,
@@ -461,7 +466,7 @@ export function initDestinationFrames({
       onNavigate({
         type: 'ai-heritage',
         dest: dest.slug,
-        destName: dest.name,
+        destName: destTitle(dest),
         province: dest.province,
         itemName: item.name
       });
