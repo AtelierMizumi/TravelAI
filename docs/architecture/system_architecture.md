@@ -1,6 +1,6 @@
 # Kiến trúc hệ thống TravelAI (WBS 1.1.2)
 
-> **Phiên bản:** 2.0 (cập nhật 15/11/2026, theo CR-01 và biên bản 06) · **Chủ gói:** Trần Minh Thuận · **Issue:** [#2](https://github.com/AtelierMizumi/TravelAI/issues/2)
+> **Phiên bản:** 2.0 (cập nhật 30/11/2026, theo CR-01, CR-04 và PR #78) · **Chủ gói:** Trần Minh Thuận · **Issue:** [#2](https://github.com/AtelierMizumi/TravelAI/issues/2)
 >
 > Bản v1 (React/Vite, `services/core`, `services/ai`) được đóng băng ở tag `v1-vite-core-final`. Tài liệu này mô tả bản đang chạy.
 
