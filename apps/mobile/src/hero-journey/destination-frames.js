@@ -26,6 +26,8 @@ import {
 import { createThread } from './thread.js';
 import { createJourney } from './journey.js';
 import { createTour } from './tour.js';
+import { buildDetailMarkup, createDetail } from './detail.js';
+import { buildCardViewModel, createFocusRestorer } from './detail-helpers.js';
 
 function buildMarkup({ mode, skipIntro }) {
   const isHero = mode !== 'page';
@@ -97,18 +99,21 @@ function buildMarkup({ mode, skipIntro }) {
         <div class="hj-mrail hj-mrail--right" data-side="right"></div>
       </div>
 
-      <article class="hj-card" role="dialog" aria-modal="false" aria-live="polite" hidden>
-        <button type="button" class="hj-card__close" aria-label="Đóng thẻ mô tả">&times;</button>
-        <span class="hj-card__kicker"></span>
-        <h2 class="hj-card__title"></h2>
-        <p class="hj-card__short"></p>
-        <p class="hj-card__meta"></p>
-        <div class="hj-card__actions"></div>
+      <article class="hj-card hj-icard" role="dialog" aria-modal="false" aria-live="polite" hidden>
+        <button type="button" class="hj-card__close hj-icard__x" aria-label="Đóng thẻ mô tả">&times;</button>
+        <span class="hj-card__kicker hj-icard__kicker"></span>
+        <h2 class="hj-card__title hj-icard__name"></h2>
+        <p class="hj-card__short hj-icard__short"></p>
+        <p class="hj-icard__story"></p>
+        <p class="hj-card__meta hj-icard__meta"></p>
+        <div class="hj-card__actions hj-icard__actions"></div>
+        <div class="hj-icard__quota hj-ic-quota" hidden></div>
       </article>
 
       ${isHero ? `<button class="hj-autoplay" type="button"><span class="hj-autoplay__dot"></span>Tự chạy</button>
       <p class="hj-scroll" aria-hidden="true"><span></span>Cuộn du hành</p>` : ''}
     </section>
+    ${buildDetailMarkup()}
   `;
 }
 
@@ -216,13 +221,19 @@ export function initDestinationFrames({
   const navEl = $('.hj-stage-nav', root);
   const mobileLeftEl = $('.hj-mrail--left', root);
   const mobileRightEl = $('.hj-mrail--right', root);
-  const cardEl = $('.hj-card', root);
-  const cardCloseEl = $('.hj-card__close', root);
-  const cardKickerEl = $('.hj-card__kicker', root);
-  const cardTitleEl = $('.hj-card__title', root);
-  const cardShortEl = $('.hj-card__short', root);
-  const cardMetaEl = $('.hj-card__meta', root);
-  const cardActionsEl = $('.hj-card__actions', root);
+  const cardEl = $('.hj-card', root) || $('.hj-icard', root);
+  const cardCloseEl = $('.hj-card__close', root) || $('.hj-icard__x', root);
+  const cardKickerEl = $('.hj-card__kicker', root) || $('.hj-icard__kicker', root);
+  const cardTitleEl = $('.hj-card__title', root) || $('.hj-icard__name', root);
+  const cardShortEl = $('.hj-card__short', root) || $('.hj-icard__short', root);
+  const cardStoryEl = $('.hj-icard__story', root);
+  const cardMetaEl = $('.hj-card__meta', root) || $('.hj-icard__meta', root);
+  const cardActionsEl = $('.hj-card__actions', root) || $('.hj-icard__actions', root);
+  const cardQuotaEl = $('.hj-ic-quota', root);
+  const detailEl = $('.hj-detail', root);
+  if (detailEl && typeof document !== 'undefined' && document.body?.appendChild) {
+    document.body.appendChild(detailEl);
+  }
 
   const currentDest = () => list[stageIndex] || list[0];
 
@@ -276,53 +287,80 @@ export function initDestinationFrames({
     renderStrip(mobileRightEl, dishes, 'right');
   }
 
-  function syncMobilePressed() {
+  function syncMobileRails(side, index) {
     [
       { el: mobileLeftEl, side: 'left' },
       { el: mobileRightEl, side: 'right' }
-    ].forEach(({ el, side }) => {
+    ].forEach(({ el, side: railSide }) => {
       if (!el) return;
       el.querySelectorAll('[data-i]').forEach((btn) => {
-        const on = selected?.side === side && Number(btn.dataset.i) === selected.index;
+        const on = railSide === side && Number(btn.dataset.i) === index;
         btn.classList.toggle('is-on', on);
         btn.setAttribute('aria-pressed', String(on));
       });
     });
   }
 
-  function hideCard() {
+  const cardFocusRestorer = createFocusRestorer();
+
+  function hideCard({ restoreFocus = false } = {}) {
     if (!cardEl) return;
     cardEl.hidden = true;
-    cardEl.classList.remove('is-open');
+    cardEl.classList.remove('is-open', 'is-left', 'is-right');
+    if (cardQuotaEl) {
+      cardQuotaEl.hidden = true;
+      cardQuotaEl.innerHTML = '';
+    }
     root.classList.remove('hj-has-selection');
+    if (restoreFocus) cardFocusRestorer.restore();
   }
 
   function showCard(side, item) {
     if (!cardEl || !item) return;
     const dest = currentDest();
-    const isLandmark = side === 'left';
-    const label = destTitle(dest);
-    cardKickerEl.textContent = isLandmark ? `Thắng cảnh · ${label}` : `Ẩm thực · ${label}`;
-    cardTitleEl.textContent = item.name || '';
-    cardShortEl.textContent = item.short || item.desc || '';
-    cardMetaEl.textContent = isLandmark
-      ? [item.hours, item.price].filter(Boolean).join(' · ')
-      : [item.price, item.whereToEat].filter(Boolean).join(' · ');
+    const vm = buildCardViewModel(item, side === 'left' ? 'landmark' : 'dish', dest, currentUserState);
+    if (cardQuotaEl) {
+      cardQuotaEl.hidden = true;
+      cardQuotaEl.innerHTML = '';
+    }
+    if (cardKickerEl) cardKickerEl.textContent = vm.kicker;
+    if (cardTitleEl) cardTitleEl.textContent = vm.name;
+    if (cardShortEl) cardShortEl.textContent = vm.short;
+    if (cardStoryEl) cardStoryEl.textContent = vm.story;
+    if (cardMetaEl) {
+      cardMetaEl.textContent = vm.isDish
+        ? [vm.price, vm.whereValue].filter(Boolean).join(' · ')
+        : [vm.hours, vm.price, vm.whereValue].filter(Boolean).join(' · ');
+    }
 
     const buttons = [];
-    if (!item.isPlaceholder) {
-      buttons.push(
-        `<button type="button" class="hj-btn hj-btn--primary" data-action="map">Xem trên bản đồ</button>`
-      );
-      buttons.push(
-        `<button type="button" class="hj-btn" data-action="ai-heritage">Hỏi AI về ${isLandmark ? 'di sản' : 'món'} này</button>`
-      );
-      if (item.isSponsored && (item.campaignId || item.sponsoredCampaignId)) {
+    if (item.isPlaceholder) {
+      buttons.push(`<button type="button" class="hj-btn hj-btn--primary" data-action="itinerary">Hỏi AI về điểm đến</button>`);
+      buttons.push(`<button type="button" class="hj-btn" data-action="tours">Xem tour cùng tỉnh</button>`);
+    } else if (item.isSponsored) {
+      buttons.push(`<button type="button" class="hj-btn hj-btn--primary" data-action="sponsored">Xem ưu đãi tài trợ</button>`);
+      buttons.push(`<button type="button" class="hj-btn" data-action="map">Xem trên bản đồ</button>`);
+      buttons.push(`<button type="button" class="hj-btn" data-action="more">Chi tiết</button>`);
+      if (item.campaignId || item.sponsoredCampaignId) {
         onSponsoredImpression(item.campaignId || item.sponsoredCampaignId);
       }
+    } else if (vm.isDish) {
+      buttons.push(`<button type="button" class="hj-btn hj-btn--primary" data-action="itinerary">${escapeHtml(vm.aiLabel)}</button>`);
+      buttons.push(`<button type="button" class="hj-btn" data-action="tours">Xem tour</button>`);
+      buttons.push(`<button type="button" class="hj-btn" data-action="more">Chi tiết</button>`);
+    } else {
+      buttons.push(`<button type="button" class="hj-btn hj-btn--primary" data-action="map">Xem trên bản đồ</button>`);
+      buttons.push(`<button type="button" class="hj-btn" data-action="ai-heritage">Hỏi AI về di sản này</button>`);
+      buttons.push(`<button type="button" class="hj-btn" data-action="itinerary">${escapeHtml(vm.aiLabel)}</button>`);
+      buttons.push(`<button type="button" class="hj-btn" data-action="tours">Xem tour</button>`);
+      buttons.push(`<button type="button" class="hj-btn" data-action="hotels">Xem khách sạn</button>`);
+      buttons.push(`<button type="button" class="hj-btn" data-action="more">Chi tiết</button>`);
     }
-    cardActionsEl.innerHTML = buttons.join('');
+
+    if (cardActionsEl) cardActionsEl.innerHTML = buttons.join('');
     cardEl.hidden = false;
+    cardEl.classList.toggle('is-left', !vm.isDish);
+    cardEl.classList.toggle('is-right', vm.isDish);
     cardEl.classList.add('is-open');
     root.classList.add('hj-has-selection');
   }
@@ -362,17 +400,17 @@ export function initDestinationFrames({
   const wipeWrapEl = $('.hj-wipe', root);
   const wipeImgEl = $('.hj-bg-wipe', root);
 
-  function dismissSelection() {
+  function dismissSelection({ restoreFocus = false } = {}) {
     if (destroyed) return;
     selected = null;
     frames?.present('left', -1);
     frames?.present('right', -1);
-    hideCard();
-    syncMobilePressed();
+    hideCard({ restoreFocus });
+    syncMobileRails(null, -1);
     onSelect(null);
   }
 
-  function pickSideItem(side, index) {
+  function pickSideItem(side, index, triggerEl = null) {
     if (destroyed) return;
     const dest = currentDest();
     const items =
@@ -384,16 +422,29 @@ export function initDestinationFrames({
       return;
     }
     if (selected && selected.side === side && selected.index === index) {
-      dismissSelection();
+      dismissSelection({ restoreFocus: Boolean(triggerEl) });
       return;
     }
     const item = items[index];
+    if (triggerEl || (typeof document !== 'undefined' && document.activeElement)) {
+      cardFocusRestorer.capture(triggerEl || (typeof document !== 'undefined' ? document.activeElement : null));
+    }
     selected = { side, index, item };
     frames?.present(side, index);
     showCard(side, item);
-    syncMobilePressed();
+    syncMobileRails(side, index);
     onSelect({ side, index, item, destination: dest });
   }
+
+  const detail = createDetail({
+    el: detailEl,
+    inertTargets: [stageEl],
+    listenKeyboard: false,
+    getUserState: () => currentUserState,
+    onOpen: () => frames?.setPaused?.(true),
+    onClose: () => frames?.setPaused?.(false),
+    onAction: (action) => onNavigate(action)
+  });
 
   function mountFramesEngine(dest) {
     const landmarks = normalizeRailItems(dest.landmarks, 'thắng cảnh');
@@ -645,8 +696,17 @@ export function initDestinationFrames({
     thread?.scheduleBuild?.();
   };
   const onKeyDown = (e) => {
-    if (e.key === 'Escape' && selected) dismissSelection();
-    else journey?.handleKeyDown(e);
+    if (e.key === 'Escape') {
+      if (detail.isOpen) {
+        detail.close({ restoreFocus: true });
+        return;
+      }
+      if (selected) {
+        dismissSelection({ restoreFocus: true });
+        return;
+      }
+    }
+    journey?.handleKeyDown(e);
   };
   const onUserBarClick = (e) => {
     if (e.target?.closest?.('.hj-my-trips-btn')) {
@@ -664,41 +724,60 @@ export function initDestinationFrames({
   const onMobileClick = (e) => {
     const btn = e.target?.closest?.('[data-side][data-i]');
     if (!btn) return;
-    pickSideItem(btn.dataset.side, Number(btn.dataset.i));
+    pickSideItem(btn.dataset.side, Number(btn.dataset.i), btn);
   };
-  const onCardClose = () => dismissSelection();
+  const onCardClose = () => dismissSelection({ restoreFocus: true });
+  let sheetStartY = 0;
+  const onCardTouchStart = (e) => {
+    sheetStartY = e.touches?.[0]?.clientY ?? 0;
+  };
+  const onCardTouchEnd = (e) => {
+    const endY = e.changedTouches?.[0]?.clientY ?? 0;
+    if ((cardEl?.scrollTop || 0) <= 0 && endY - sheetStartY > 56) {
+      dismissSelection({ restoreFocus: true });
+    }
+  };
   const onCardActionsClick = (e) => {
     const btn = e.target?.closest?.('[data-action]');
     if (!btn || !selected) return;
     const dest = currentDest();
     const item = selected.item;
     const actionType = btn.dataset.action;
-    if (actionType === 'map') {
-      onNavigate({
-        type: 'map',
-        dest: dest.slug,
-        destName: destTitle(dest),
-        province: dest.province,
-        itemName: item.name,
-        placeId: item.placeId,
-        latitude: item.latitude ?? null,
-        longitude: item.longitude ?? null,
-        mapUrl: item.mapUrl
-      });
-    } else if (actionType === 'ai-heritage') {
-      onNavigate({
-        type: 'ai-heritage',
-        dest: dest.slug,
-        destName: destTitle(dest),
-        province: dest.province,
-        itemName: item.name
-      });
+    if (actionType === 'more') {
+      detail.open(item, selected.side === 'left' ? 'landmark' : 'dish', dest, btn);
+      return;
     }
+    if ((actionType === 'itinerary' || actionType === 'ai-heritage') && currentUserState.aiQuotaAllowed === false) {
+      if (cardQuotaEl) {
+        cardQuotaEl.hidden = false;
+        cardQuotaEl.innerHTML = `
+          <span>${escapeHtml(currentUserState.aiQuotaMessage || 'Bạn đã dùng hết 10 lượt AI miễn phí hôm nay.')}</span>
+          <button type="button" class="hj-btn hj-btn--accent" data-action="subscriptions">Nâng cấp gói</button>
+        `;
+      }
+      return;
+    }
+    onNavigate({
+      type: actionType,
+      dest: dest.slug,
+      destName: destTitle(dest),
+      query: dest.tourQuery,
+      province: dest.province,
+      itemName: item.name,
+      placeId: item.placeId ?? dest.leadPlaceId,
+      latitude: item.latitude ?? null,
+      longitude: item.longitude ?? null,
+      mapUrl: item.mapUrl,
+      campaignId: item.campaignId,
+      targetKind: item.targetKind,
+      targetId: item.targetId
+    });
   };
   const onStageClick = (e) => {
     if (!selected) return;
     if (
       e.target?.closest?.('.hj-card') ||
+      e.target?.closest?.('.hj-icard') ||
       e.target?.closest?.('.hj-pframe') ||
       e.target?.closest?.('.hj-mframe') ||
       e.target?.closest?.('.hj-rail-a11y__btn') ||
@@ -716,7 +795,10 @@ export function initDestinationFrames({
   mobileLeftEl?.addEventListener('click', onMobileClick);
   mobileRightEl?.addEventListener('click', onMobileClick);
   cardCloseEl?.addEventListener('click', onCardClose);
+  cardEl?.addEventListener('touchstart', onCardTouchStart, { passive: true });
+  cardEl?.addEventListener('touchend', onCardTouchEnd, { passive: true });
   cardActionsEl?.addEventListener('click', onCardActionsClick);
+  cardQuotaEl?.addEventListener('click', onCardActionsClick);
   stageEl?.addEventListener('click', onStageClick);
 
   let observer = null;
@@ -758,10 +840,19 @@ export function initDestinationFrames({
       const el = document.getElementById(targetId);
       el?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     },
+    openDetail() {
+      if (destroyed || !selected) return;
+      detail.open(selected.item, selected.side === 'left' ? 'landmark' : 'dish', currentDest());
+    },
+    closeDetail() {
+      detail.close({ restoreFocus: true });
+    },
     refreshUserState(nextUserState = {}) {
       if (destroyed) return;
       currentUserState = { ...nextUserState };
       renderUserBar();
+      if (selected) showCard(selected.side, selected.item);
+      detail.refreshUserState();
     },
     syncData(nextDestinations, pendingDeepLink = null) {
       if (destroyed || !Array.isArray(nextDestinations) || !nextDestinations.length) return;
@@ -783,6 +874,7 @@ export function initDestinationFrames({
         kenBurnsRunning: kenBurns.isRunning,
         journeyPinned: Boolean(journey?.pinned),
         tourRunning: Boolean(tour?.running),
+        detailOpen: detail.isOpen,
         destroyed
       };
     },
@@ -805,10 +897,14 @@ export function initDestinationFrames({
       mobileLeftEl?.removeEventListener('click', onMobileClick);
       mobileRightEl?.removeEventListener('click', onMobileClick);
       cardCloseEl?.removeEventListener('click', onCardClose);
+      cardEl?.removeEventListener('touchstart', onCardTouchStart);
+      cardEl?.removeEventListener('touchend', onCardTouchEnd);
       cardActionsEl?.removeEventListener('click', onCardActionsClick);
+      cardQuotaEl?.removeEventListener('click', onCardActionsClick);
       stageEl?.removeEventListener('click', onStageClick);
       tour?.destroy();
       tour = null;
+      detail.destroy();
       journey?.destroy();
       journey = null;
       thread?.destroy();
