@@ -229,7 +229,7 @@ function syncA11yButtons(a11yBox, items, side, onPick) {
     const btn = e.target.closest('button');
     if (btn) {
       e.stopPropagation();
-      onPick && onPick(+btn.dataset.i);
+      onPick && onPick(+btn.dataset.i, btn);
     }
   };
 }
@@ -356,7 +356,7 @@ export function createDualFrames3D({
     if (sideKey === 'left') leftSpine.position.set(baseX - 0.88, 0, -0.08);
     else rightSpine.position.set(baseX + 0.88, 0, -0.08);
 
-    syncA11yButtons(st.box, st.items, sideKey, (idx) => st.onPick(idx));
+    syncA11yButtons(st.box, st.items, sideKey, (idx, btn) => st.onPick(idx, btn));
 
     st.B = st.items.map((it, i) => {
       const tex = makePolaroidTexture(it);

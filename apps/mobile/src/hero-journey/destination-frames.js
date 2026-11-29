@@ -273,10 +273,11 @@ export function initDestinationFrames({
     const dishes = normalizeRailItems(dest.dishes, 'ẩm thực');
     const renderStrip = (container, items, side) => {
       if (!container) return;
+      const kindLabel = side === 'left' ? 'Thắng cảnh' : 'Ẩm thực';
       container.innerHTML = items
         .map(
           (it, idx) => `
-          <button type="button" class="hj-mframe" data-side="${side}" data-i="${idx}" aria-pressed="false">
+          <button type="button" class="hj-mframe" data-side="${side}" data-i="${idx}" aria-pressed="false" aria-label="${escapeHtml(kindLabel)}: ${escapeHtml(it.name)} — ${escapeHtml(it.short || '')}">
             ${renderFrameImgMarkup(it, 'mobile')}
             <span class="hj-mframe__cap">${escapeHtml(it.name)}</span>
           </button>`
@@ -467,8 +468,8 @@ export function initDestinationFrames({
           rightA11yBox,
           leftItems: landmarks,
           rightItems: dishes,
-          onPickLeft: (idx) => pickSideItem('left', idx),
-          onPickRight: (idx) => pickSideItem('right', idx),
+          onPickLeft: (idx, btn) => pickSideItem('left', idx, btn),
+          onPickRight: (idx, btn) => pickSideItem('right', idx, btn),
           onOutside: () => dismissSelection(),
           onLand: (_x, _y, item) => {
             if (!destroyed && selected && selected.item === item) {
@@ -493,8 +494,8 @@ export function initDestinationFrames({
       rightContainer: rightFlatBox,
       leftItems: landmarks,
       rightItems: dishes,
-      onPickLeft: (idx) => pickSideItem('left', idx),
-      onPickRight: (idx) => pickSideItem('right', idx),
+      onPickLeft: (idx, btn) => pickSideItem('left', idx, btn),
+      onPickRight: (idx, btn) => pickSideItem('right', idx, btn),
       onLand: (_x, _y, item) => {
         if (!destroyed && selected && selected.item === item) {
           showCard(selected.side, item);
