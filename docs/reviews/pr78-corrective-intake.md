@@ -17,8 +17,8 @@ This record separates verified corrective behavior from the fork self-audit. Pub
 | Finding | Root cause | Change | Regression evidence | Disposition |
 |---|---|---|---|---|
 | A: empty booking bodies | Nullable controller input reaches immutable allowlist/dereference/Map.of in real service | Required body at HTTP boundary, service guards before mutation, explicit reason/status contract, Problem Details | Three HTTP–real-service tests RED with NPE; GREEN body/field/auth/owner/not-found/valid matrix. Database snapshot unchanged on rejected requests | Implemented |
-| B: recognition bypass | Client controls consume; edge/service can call paid provider directly | Authenticated backend gateway, atomic per-user admission with durable retry outcome, server-only token at AI, private AI port, edge deny | AI direct/forged token RED 200→403 before provider; backend real PostgreSQL + fake HTTP provider covers last-slot/same-key races, exhausted quota, failure/timeout/replay/conflict; real mobile uploader uses session/backend | Implemented; Compose runtime NOT RUN without daemon |
-| C: fee copy | UI says original price although backend uses historical discounted initial paid amount | Return feeBasis, display server fee and matching copy in payment/form/policy; retain historical amount | Backend FREE 500000→100000, PLUS 475000→95000, VIP first 0 and second 90000 from paid 450000; catalog later 9000000, charge history unchanged. Six rendered component cases | Implemented |
+| B: recognition bypass | Client controls consume; edge/service can call paid provider directly | Authenticated backend gateway, atomic per-user admission with durable retry outcome, server-only token at AI, private AI port, edge deny | AI direct/forged token RED 200→403 before provider; backend real PostgreSQL + fake HTTP provider covers last-slot/same-key races, exhausted quota, failure/timeout/replay/conflict and cross-provider chat–recognition races/refund idempotency; real mobile uploader uses session/backend | Implemented; Compose runtime NOT RUN without daemon |
+| C: fee copy | UI says original price although backend uses historical discounted initial paid amount | Return feeBasis, display server fee and explicit waiver flag with matching copy in payment/form/policy; retain historical amount | Backend FREE 500000→100000, PLUS 475000→95000, VIP first 0 and second 90000 from paid 450000; catalog later 9000000, charge history unchanged. Eight rendered component cases | Implemented |
 | D: self-audit scope | Unrelated behaviors bound to #77; production precedes source tests | Inventory below; keep monetization fixes only, split verified groups and quarantine unsupported behavior | Diff reviewed against original PR and fork; no unrelated auth/catalog/review/social/legacy controllers in integration delta | Separate issues; PR disposition recorded in handoff |
 
 Recognition policy and retry semantics are in `docs/architecture/api_contract.md`. Guest sign-in is the review-authorized CR-04 choice; the original SRS guest-recognition statement must not be mistaken for an unmetered provider policy. No live Google Vision call is used for test evidence.
@@ -53,6 +53,24 @@ Recognition policy and retry semantics are in `docs/architecture/api_contract.md
 | `41e3a0003faaeec59a661d916cfcf07059c4178e` | verify completed rescheduled reservations can submit ratings | review | 1.6.1 / https://github.com/AtelierMizumi/TravelAI/issues/99 | RescheduledRatingIntegrationTest (source) manually seeds unsupported state; insufficient lifecycle evidence | Quarantine; do not integrate without required evidence |
 | `c102129a6ff3df2e2ca34b69b8c3f46fd3101a8b` | cover unread message filtering and social input guards | social | 1.6.3 / 1.6.2 / https://github.com/AtelierMizumi/TravelAI/issues/100 | ChatAndSocialGuardTest (source) mostly mocks; independent HTTP/concurrency evidence required | Quarantine; do not integrate without required evidence |
 | `3f9f781f84c9d9a0a208fb0b2aaa32e999238388` | cover idempotency header bounds and null-safe booking guards | mixed | 1.5.3 / 1.5.1 / #77 | Null forwarding probes rejected; real controller–service matrix replaces them; legacy portion quarantined in #101 | Split tests; no mock-only null evidence |
+
+## Verification results on corrective source
+
+| Check | Executed result |
+|---|---|
+| Backend default suite | 135 run / 134 passed / 0 failed or errored / 1 pre-existing environment-gated browser skip; isolated PostgreSQL 18.6, JDK 21 |
+| Mobile Node | 82 passed / 0 failed / 0 skipped |
+| Mobile rendered components and uploader | 30 passed / 0 failed / 0 skipped |
+| AI mocked-provider tests | 37 passed / 0 failed / 0 skipped |
+| Mobile lint / typecheck / Expo web export | PASS |
+| Edge/release Compose config, secret generation, Compose secrets, deploy-agent tests | PASS (configuration/script checks, not container runtime proof) |
+| Seed dataset / fake-backend seed regression | 7 + 19 passed, no skips |
+| Governance / secret scan / diff whitespace | PASS |
+| Actual Compose/proxy smoke | NOT RUN locally: no Docker daemon |
+| Optional browser journey explicitly enabled | FAIL: pre-existing runner file absent, not an application pass |
+| Neon/Hydrogen independent review | NOT RUN: requested models unavailable, sequential fallback accepted |
+
+Additional RED evidence: chat allowed recognition to dispatch when it was already using the last slot (expected 429, actual 200); failed-chat in-flight quota remained 9 instead of 10 before reservation. Corrected shared ledger commits admission before all provider I/O and refunds chat/voice failure only once under a row lock. Recognition retains its distinct dispatch-attempt counting policy. Four actual-uploader tests cover session, no guest dispatch, stable key after network failure, fresh key after success and session-expiry callback; eight rendered fee cases distinguish a zero amount from an explicit server waiver. Historical source guard changes retained from 4eaa21d/53795a3 have real HTTP/database regression assertions for key bounds, positive target IDs, text canonicalization and transaction rollback.
 
 ## Reviewer reproduction
 
