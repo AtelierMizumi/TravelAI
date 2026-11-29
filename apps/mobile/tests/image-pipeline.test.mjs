@@ -21,6 +21,11 @@ test("resolveResponsiveAsset produces 640w/1280w/1920w/blur WebP URLs for known 
   assert.equal(asset.blurSrc, "/images/opt/images__journey__02-ba-na-clouds-blur.webp");
   assert.ok(asset.srcset.includes("640w") && asset.srcset.includes("1280w") && asset.srcset.includes("1920w"));
 
+  const cardAsset = resolveResponsiveAsset("/images/landmarks/ho_hoan_kiem.jpg", "Hồ Hoàn Kiếm");
+  assert.equal(cardAsset.isPlaceholder, false);
+  assert.ok(cardAsset.srcset.includes("640w") && cardAsset.srcset.includes("1280w"));
+  assert.ok(!cardAsset.srcset.includes("1920w"), "Card thumbnail should not advertise unused 1920w variant");
+
   const empty = resolveResponsiveAsset("", "Hội An");
   assert.equal(empty.isPlaceholder, true);
   assert.ok(empty.src.startsWith("data:image/svg+xml"));
@@ -57,14 +62,24 @@ test("validateImageRecords rejects empty URLs, external hotlinks, and missing fi
   assert.equal(broken[2].reason, "FILE_MISSING");
 });
 
-test("landmark-media.ts maps mismatched Unsplash URLs to verified local files on disk", () => {
-  const src = fs.readFileSync(
+test("landmark-media.ts and check-images.mjs share landmark-fallbacks.json pointing to verified files on disk", () => {
+  const landmarkMediaSrc = fs.readFileSync(
     path.resolve(import.meta.dirname, "../src/services/landmark-media.ts"),
     "utf8",
   );
-  const matches = [...src.matchAll(/:\s*"(\/images\/[^"]+)"/g)].map((m) => m[1]);
-  assert.ok(matches.length >= 10, "Expected curated local fallback mappings in landmark-media.ts");
-  for (const relUrl of matches) {
+  const checkImagesSrc = fs.readFileSync(
+    path.resolve(import.meta.dirname, "../scripts/check-images.mjs"),
+    "utf8",
+  );
+  assert.ok(landmarkMediaSrc.includes("landmark-fallbacks.json"), "landmark-media.ts must import landmark-fallbacks.json");
+  assert.ok(checkImagesSrc.includes("landmark-fallbacks.json"), "check-images.mjs must read landmark-fallbacks.json");
+
+  const fallbacks = JSON.parse(
+    fs.readFileSync(path.resolve(import.meta.dirname, "../src/services/landmark-fallbacks.json"), "utf8"),
+  );
+  const urls = Object.values(fallbacks);
+  assert.ok(urls.length >= 10, "Expected >= 10 curated local fallback mappings in landmark-fallbacks.json");
+  for (const relUrl of urls) {
     const absPath = path.join(PUBLIC_DIR, relUrl.replace(/^\/+/, ""));
     assert.ok(fs.existsSync(absPath), `Fallback asset missing on disk: ${relUrl}`);
   }
