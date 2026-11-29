@@ -567,6 +567,7 @@ export function initDestinationFrames({
     thread = createThread({
       root,
       destinations: list,
+      listenResize: false,
       onSelect: (idx) => (journey ? journey.scrollToStage(idx) : setStage(idx))
     });
     journey = createJourney({
@@ -639,7 +640,9 @@ export function initDestinationFrames({
   gsap.ticker.add(onTick);
 
   const onResize = () => {
-    if (!destroyed) frames?.resize();
+    if (destroyed) return;
+    frames?.resize();
+    thread?.scheduleBuild?.();
   };
   const onKeyDown = (e) => {
     if (e.key === 'Escape' && selected) dismissSelection();

@@ -4,7 +4,7 @@
    ===================================================================== */
 import { $, $$, escapeHtml } from './utils.js';
 
-export function createThread({ root, destinations = [], onSelect }) {
+export function createThread({ root, destinations = [], onSelect, listenResize = true }) {
   const wrap = $('.hj-jrail', root);
   const dotsList = $('.hj-jrail__dots', root);
   const svg = $('.hj-jrail__svg', root);
@@ -99,15 +99,18 @@ export function createThread({ root, destinations = [], onSelect }) {
     });
   }
 
-  const onResize = () => {
+  const scheduleBuild = () => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(build, 80);
   };
-  window.addEventListener('resize', onResize);
+  if (listenResize) {
+    window.addEventListener('resize', scheduleBuild);
+  }
   const initTimer = setTimeout(build, 50);
 
   return {
     build,
+    scheduleBuild,
     set,
     setActive,
     get progress() {
@@ -122,7 +125,9 @@ export function createThread({ root, destinations = [], onSelect }) {
       clearTimeout(resizeTimer);
       clearTimeout(initTimer);
       dotsList?.removeEventListener('click', onClick);
-      window.removeEventListener('resize', onResize);
+      if (listenResize) {
+        window.removeEventListener('resize', scheduleBuild);
+      }
     }
   };
 }
