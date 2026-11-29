@@ -136,7 +136,10 @@ class MonetizationIntegrationTest {
         assertEquals(paid,((Number)booked.get("totalPaid")).longValue());
         String bookingId=(String)booked.get("id");
         String historyBefore=json.valueToTree(bookingService.history(traveler,bookingId)).toString();
+        var initialCharge=jdbc.queryForMap("select * from simulated_transactions where reservation_id=? and kind='CHARGE'",bookingId);
+        assertEquals(paid,((Number)initialCharge.get("amount")).longValue());
         activeTour.setPrice(9_000_000.0); tours.saveAndFlush(activeTour);
+        try {
         var review=bookingService.review(traveler,new ReviewInput(offeringId,bookingId,1L,departureTwo,null,null,1,List.of("A2"),null,null),key());
         var quote=json.valueToTree(review.get("quote"));
         assertEquals(tier.equals("VIP")?0L:chargedFee,quote.path("fee").asLong());
@@ -147,7 +150,8 @@ class MonetizationIntegrationTest {
             assertEquals(chargedFee,json.valueToTree(second.get("quote")).path("fee").asLong());
             assertEquals(paid,json.valueToTree(second.get("quote")).path("feeBasis").asLong());
         } else assertEquals(historyBefore,json.valueToTree(bookingService.history(traveler,bookingId)).toString());
-        assertEquals(paid,jdbc.queryForObject("select amount from simulated_transactions where reservation_id=? and kind='CHARGE' order by created_at,id limit 1",Long.class,bookingId));
+        assertEquals(initialCharge,jdbc.queryForMap("select * from simulated_transactions where id=?",initialCharge.get("id")),"Initial payment ledger entry must remain immutable");
+        } finally { activeTour.setPrice(500_000.0); tours.saveAndFlush(activeTour); }
     }
 
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
