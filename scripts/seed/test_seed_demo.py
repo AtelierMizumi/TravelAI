@@ -163,6 +163,23 @@ def run_all(backend, buffer=None):
 
 
 class PeopleSeedTest(unittest.TestCase):
+    def test_cancellation_uses_supported_voluntary_contract_and_retry_key(self):
+        with FakeBackend() as backend:
+            backend.bookings.append({"id": "bk-contract", "status": "CONFIRMED"})
+            seeder = seed_demo.Seeder(seed_demo.Api(backend.base_url), origin="https://demo.example", log=lambda *_: None)
+            seeder._cancel({"email": "synthetic@demo.travelai.test", "token": "synthetic-session"}, "bk-contract", "contract")
+            self.assertEqual("CANCELLED", backend.bookings[0]["status"])
+            self.assertEqual([{"reason": "VOLUNTARY", "key": "seed-cancel-contract"}], backend.cancellations)
+
+    def test_fake_backend_rejects_free_text_cancellation_without_mutation(self):
+        with FakeBackend() as backend:
+            backend.bookings.append({"id": "bk-contract", "status": "CONFIRMED"})
+            with self.assertRaises(seed_demo.SeedError):
+                seed_demo.Api(backend.base_url).request("POST", "/api/booking/bookings/bk-contract/cancel",
+                        token="synthetic-session", body={"reason": "Unspecified free text"})
+            self.assertEqual("CONFIRMED", backend.bookings[0]["status"])
+            self.assertEqual([], backend.cancellations)
+
     def test_first_run_creates_people_money_bookings_and_community(self):
         with FakeBackend() as backend:
             run_all(backend)

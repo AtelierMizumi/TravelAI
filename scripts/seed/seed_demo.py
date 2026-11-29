@@ -239,7 +239,7 @@ class Seeder:
     def _cancel(self, user, booking_id, tag):
         self.log(f"cancel booking of {user['email']}")
         self._write(user["token"], f"/api/booking/bookings/{booking_id}/cancel",
-                    {"reason": "Thay đổi kế hoạch cá nhân"}, {"Idempotency-Key": f"seed-cancel-{tag}"})
+                    {"reason": "VOLUNTARY"}, {"Idempotency-Key": f"seed-cancel-{tag}"})
 
     def _seed_community(self, admin_token, users, dataset, community):
         places = {p["key"]: p for p in dataset["places"]}
