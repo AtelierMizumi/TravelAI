@@ -138,6 +138,7 @@ export interface Review {
     itinerary: Itinerary;
     originalAmount: number;
     feeBasis?: number;
+    rescheduleFeeWaived?: boolean;
     fee: number;
     holidayDifference: number;
     total: number;
