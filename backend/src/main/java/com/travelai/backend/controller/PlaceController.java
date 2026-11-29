@@ -76,9 +76,9 @@ public class PlaceController {
             place.setDescription(request.getDescription());
             place.setImageUrl(request.getImageUrl());
             if (request.getProvince() != null) place.setProvince(request.getProvince());
-            place.setHeroOrder(request.getHeroOrder());
-            place.setHeroTagline(request.getHeroTagline());
-            place.setHeroAccent(request.getHeroAccent());
+            if (request.getHeroOrder() != null) place.setHeroOrder(request.getHeroOrder());
+            if (request.getHeroTagline() != null) place.setHeroTagline(request.getHeroTagline());
+            if (request.getHeroAccent() != null) place.setHeroAccent(request.getHeroAccent());
             return ResponseEntity.ok(repo.save(place));
         }).orElseGet(() -> ResponseEntity.notFound().build());
     }
