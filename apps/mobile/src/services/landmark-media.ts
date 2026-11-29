@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import type { Place } from "./types";
+import LOCAL_WEB_IMAGES_JSON from "./landmark-fallbacks.json";
 // Verified Wikimedia catalogue photos. Native requires bundle the assets for offline use.
 const bundled: Record<string, number> = {
   cau_long_bien: require("../../public/images/landmarks/cau_long_bien.jpg"),
@@ -89,20 +90,7 @@ const credits: Record<string, { url: string; source: string; text: string }> = {
     "text": "Chainwit. · CC BY 4.0"
   }
 };
-const LOCAL_WEB_IMAGES_BY_NAME: Record<string, string> = {
-  "vinh ha long": "/images/immersive/destinations/ha-long-hero-desktop.webp",
-  "ba na hills": "/images/journey/02-ba-na-clouds.jpg",
-  "hoi an": "/images/immersive/destinations/hoi-an-hero-desktop.webp",
-  "phu quoc": "/images/immersive/destinations/phu-quoc-hero-desktop.webp",
-  "ho guom": "/images/landmarks/ho_hoan_kiem.jpg",
-  "ha noi": "/images/immersive/destinations/ha-noi-hero-desktop.webp",
-  "nha tho": "/images/landmarks/nha_tho_duc_ba.jpg",
-  "nha tho duc ba": "/images/landmarks/nha_tho_duc_ba.jpg",
-  "dinh fansipan": "/images/journey/04-fansipan-clouds.jpg",
-  "kinh thanh hue": "/images/immersive/destinations/hue-hero-desktop.webp",
-  "cau rong da nang": "/images/landmarks/cau_rong.jpg",
-  "vinwonders nha trang": "/images/immersive/destinations/phu-quoc-hero-desktop.webp",
-};
+const LOCAL_WEB_IMAGES_BY_NAME: Record<string, string> = LOCAL_WEB_IMAGES_JSON;
 function normalizePlaceName(name?: string | null) {
   return (name || "")
     .normalize("NFD")

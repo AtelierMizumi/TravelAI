@@ -89,8 +89,27 @@ export function createKenBurnsController(bgEl, { reduceMotion = isReducedMotion(
     if (!bgEl || reduceMotion) return;
     tween?.kill();
     bgEl.classList?.add('hj-bg--kenburns');
+    const isDomElement = typeof Element !== 'undefined' && bgEl instanceof Element;
+    if (isDomElement) {
+      tween = gsap.fromTo(
+        bgEl,
+        { scale: 1.0, xPercent: 0, yPercent: 0 },
+        {
+          scale: 1.08,
+          xPercent: -1.4,
+          yPercent: -0.9,
+          duration: 18,
+          ease: 'sine.inOut',
+          repeat: -1,
+          yoyo: true
+        }
+      );
+      return;
+    }
+
+    const proxy = { scale: 1.0, xPercent: 0, yPercent: 0 };
     tween = gsap.fromTo(
-      bgEl,
+      proxy,
       { scale: 1.0, xPercent: 0, yPercent: 0 },
       {
         scale: 1.08,
@@ -99,7 +118,12 @@ export function createKenBurnsController(bgEl, { reduceMotion = isReducedMotion(
         duration: 18,
         ease: 'sine.inOut',
         repeat: -1,
-        yoyo: true
+        yoyo: true,
+        onUpdate: () => {
+          if (bgEl.style) {
+            bgEl.style.transform = `translate3d(${proxy.xPercent}%, ${proxy.yPercent}%, 0) scale(${proxy.scale})`;
+          }
+        }
       }
     );
   }

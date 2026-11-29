@@ -41,7 +41,6 @@ export function createPetals(canvas, maxParticles = 46) {
       setMaxParticles() {},
       step() {},
       burst() {},
-      rain() {},
       destroy() {
         canvas?.remove?.();
       }
@@ -161,13 +160,6 @@ export function createPetals(canvas, maxParticles = 46) {
         const a = Math.random() * 6.28;
         const sp = (180 + Math.random() * 460) * power;
         spawn(x, y, Math.cos(a) * sp, Math.sin(a) * sp - 150);
-      }
-    },
-    rain(n = 1) {
-      if (reduce || destroyed || cap <= 0) return;
-      const count = Math.min(n, Math.max(0, cap - P.length));
-      for (let i = 0; i < count; i++) {
-        spawn(Math.random() * W, -20, (Math.random() - 0.3) * 40, 38 + Math.random() * 56);
       }
     },
     destroy() {
