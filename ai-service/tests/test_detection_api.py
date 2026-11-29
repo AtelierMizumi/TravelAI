@@ -19,13 +19,28 @@ with patch("google.cloud.vision.ImageAnnotatorClient"), patch(
 
 class DetectionApiTest(unittest.TestCase):
     def setUp(self):
-        self.client = TestClient(ai.app)
+        self.token_patch = patch.dict(ai.os.environ, {"AI_INTERNAL_TOKEN": "synthetic-internal-only"})
+        self.token_patch.start()
+        self.addCleanup(self.token_patch.stop)
+        self.client = TestClient(ai.app, headers={"X-TravelAI-Internal": "synthetic-internal-only"})
         self.local_patch = patch.object(ai.landmark_model, "predict", return_value=None)
         self.local_patch.start()
         self.addCleanup(self.local_patch.stop)
 
     def upload(self, content=b"\xff\xd8\xffsynthetic", consent="true"):
         return self.client.post("/detect", files={"file": ("test.jpg", content, "image/jpeg")}, data={"consent": consent})
+
+    def test_direct_and_forged_internal_headers_never_reach_provider(self):
+        with patch.dict(ai.os.environ, {"AI_INTERNAL_TOKEN": "synthetic-internal-only"}), patch.object(ai, "analyze_google", return_value=dict(landmarks=[], entities=[], guesses=[], labels=[], objects=[], ocr="")) as provider:
+            for headers in ({}, {"X-TravelAI-Internal": "forged", "X-User-Id": "1", "X-Quota-Remaining": "99999"}):
+                result = TestClient(ai.app).post("/detect", headers=headers, files={"file": ("test.jpg", b"\xff\xd8\xffsynthetic", "image/jpeg")}, data={"consent": "true"})
+                self.assertEqual(403, result.status_code)
+            provider.assert_not_called()
+
+    def test_missing_server_token_fails_closed(self):
+        with patch.dict(ai.os.environ, {"AI_INTERNAL_TOKEN": ""}), patch.object(ai, "analyze_google") as provider:
+            self.assertEqual(403, self.upload().status_code)
+            provider.assert_not_called()
 
     def test_consent_required_before_provider_call(self):
         with patch.object(ai, "analyze_google") as provider:

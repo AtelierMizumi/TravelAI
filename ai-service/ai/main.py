@@ -3,6 +3,7 @@ import os
 import re
 import json
 import base64
+import secrets
 import logging
 import unicodedata
 from pathlib import Path
@@ -14,7 +15,7 @@ from ai.ui import LANDMARK_UI_HTML
 
 import requests
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, FileResponse
+from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from google.cloud import vision
 from google.cloud.vision_v1.services.image_annotator.transports import (
@@ -53,6 +54,18 @@ app = FastAPI(
     title="TravelAI Image Recognition",
     version="7.4.0"
 )
+
+@app.middleware("http")
+async def internal_provider_gate(request: Request, call_next):
+    if request.method == "POST" and request.url.path.rstrip("/") == "/detect":
+        expected = os.getenv("AI_INTERNAL_TOKEN", "").strip()
+        supplied = request.headers.get("X-TravelAI-Internal", "")
+        if not expected or not secrets.compare_digest(supplied.encode(), expected.encode()):
+            return JSONResponse(status_code=403, media_type="application/problem+json", content={
+                "type": "about:blank", "title": "Forbidden", "status": 403,
+                "detail": "Use the authenticated recognition gateway"})
+    return await call_next(request)
+
 
 app.add_middleware(
     CORSMiddleware,

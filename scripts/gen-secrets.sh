@@ -26,3 +26,8 @@ set_default HOST_MESSAGE_KEY "$PWD/secrets/message.key"
 set_default TRAVELAI_RESET_SECRET "$(openssl rand -base64 32)"
 set_default SEED_ADMIN_PASSWORD "$(openssl rand -base64 18 | tr -d '/+=\n')"
 set_default SEED_USER_PASSWORD "$(openssl rand -base64 18 | tr -d '/+=\n')"
+
+# Recognition provider authentication is shared only between server containers.
+# A copied template may contain an empty value; generate it without printing it.
+sed -i "/^AI_INTERNAL_TOKEN=$/d" .env
+set_default AI_INTERNAL_TOKEN "$(openssl rand -hex 32)"

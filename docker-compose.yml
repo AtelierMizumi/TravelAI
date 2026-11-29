@@ -35,6 +35,7 @@ services:
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     environment:
       - GOOGLE_APPLICATION_CREDENTIALS=/run/secrets/gcp.json
+      - AI_INTERNAL_TOKEN=${AI_INTERNAL_TOKEN:?set a server-only AI_INTERNAL_TOKEN}
       - AI_ALLOWED_ORIGINS=${AI_ALLOWED_ORIGINS:-http://localhost:8084,http://127.0.0.1:8084,http://localhost:8081,http://127.0.0.1:8081}
     volumes:
       - type: bind
@@ -43,8 +44,8 @@ services:
         read_only: true
         bind:
           create_host_path: false
-    ports:
-      - "${V2_BIND_ADDR:-127.0.0.1}:8000:8000"
+    expose:
+      - "8000"
     networks:
       - travelai-network
 
@@ -64,6 +65,7 @@ services:
       - SPRING_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in env or .env (see .env.example)}
       - TRAVELAI_MESSAGE_KEY_FILE=/run/secrets/message.key
       - SPRING_JPA_SHOW_SQL=false
+      - TRAVELAI_VISION_INTERNAL_TOKEN=${AI_INTERNAL_TOKEN:?set a server-only AI_INTERNAL_TOKEN}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.5-flash-lite}
       # Password-reset mail over SMTP (defaults target Resend). Leave the password empty to disable it.
