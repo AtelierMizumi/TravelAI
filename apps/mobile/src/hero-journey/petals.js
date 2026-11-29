@@ -5,7 +5,12 @@
 import { isReducedMotion } from './utils.js';
 
 function getThemePetalColors() {
-  if (typeof window === 'undefined' || !document?.documentElement || typeof getComputedStyle !== 'function') {
+  if (
+    typeof window === 'undefined' ||
+    typeof document === 'undefined' ||
+    !document?.documentElement ||
+    typeof getComputedStyle !== 'function'
+  ) {
     return [
       ['#FFE6A3', '#E89B3C'],
       ['#FFD1A6', '#D96B43'],

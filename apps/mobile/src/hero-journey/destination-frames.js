@@ -576,6 +576,7 @@ export function initDestinationFrames({
       initialIndex: stageIndex,
       frames,
       thread,
+      listenKeyboard: false,
       setStage: (idx) => setStage(idx),
       onHeroActiveChange,
       onFinish,
@@ -642,6 +643,7 @@ export function initDestinationFrames({
   };
   const onKeyDown = (e) => {
     if (e.key === 'Escape' && selected) dismissSelection();
+    else journey?.handleKeyDown(e);
   };
   const onUserBarClick = (e) => {
     if (e.target?.closest?.('.hj-my-trips-btn')) {

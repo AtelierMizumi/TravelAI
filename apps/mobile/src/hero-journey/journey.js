@@ -41,6 +41,7 @@ export function createJourney({
   initialIndex = 0,
   frames = null,
   thread = null,
+  listenKeyboard = true,
   setStage = () => {},
   onHeroActiveChange = () => {},
   onFinish = () => {},
@@ -110,7 +111,7 @@ export function createJourney({
     }
   }
 
-  const onKeyDown = (e) => {
+  const handleKeyDown = (e) => {
     if (destroyed || root?.classList?.contains?.('hj-is-loading')) return;
     if (st && st.isActive === false) return;
     const tag = typeof document !== 'undefined' ? document.activeElement?.tagName : '';
@@ -122,7 +123,9 @@ export function createJourney({
     e.preventDefault?.();
     scrollToStage(target);
   };
-  window.addEventListener('keydown', onKeyDown);
+  if (listenKeyboard) {
+    window.addEventListener('keydown', handleKeyDown);
+  }
 
   thread?.setActive(idx);
   thread?.set(N > 1 ? idx / (N - 1) : 0);
@@ -132,6 +135,7 @@ export function createJourney({
     st,
     posOf,
     scrollToStage,
+    handleKeyDown,
     get index() {
       return idx;
     },
@@ -150,7 +154,9 @@ export function createJourney({
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      window.removeEventListener('keydown', onKeyDown);
+      if (listenKeyboard) {
+        window.removeEventListener('keydown', handleKeyDown);
+      }
       st?.kill?.();
     }
   };
