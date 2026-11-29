@@ -10,6 +10,7 @@ class FakeBackend:
         self.user_ids = {}  # email -> id
         self.provisions, self.linked, self.bookings, self.posts, self.chats = [], set(), [], [], []
         self.reviews = {}
+        self.cancellations = []
         self.fail_cancel_once = False
         self.places, self.tours, self.hotels, self.offers, self.calendars = [], [], [], [], []
         self.writes = []            # (method, path)
@@ -96,9 +97,12 @@ class FakeBackend:
                     outer.bookings.append(booking)
                     return self._send(200, booking)
                 if self.path.startswith("/api/booking/bookings/") and self.path.endswith("/cancel"):
+                    if not isinstance(body, dict) or body.get("reason") not in ("VOLUNTARY", "SERVICE_UNAVAILABLE"):
+                        return self._send(400, {"message": "Unsupported cancellation reason"})
                     if outer.fail_cancel_once:
                         outer.fail_cancel_once = False
                         return self._send(500, {"message": "boom"})
+                    outer.cancellations.append({"reason": body["reason"], "key": self.headers.get("Idempotency-Key")})
                     next(b for b in outer.bookings if b["id"] == self.path.split("/")[4])["status"] = "CANCELLED"
                     return self._send(200, {"status": "CANCELLED"})
                 if self.path == "/api/posts":
