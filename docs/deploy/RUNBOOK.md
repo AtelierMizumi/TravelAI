@@ -77,3 +77,30 @@ Known limitation: schema is managed by `ddl-auto=update` (no migration tool).
 ## Abuse controls
 `/ai/detect` is unauthenticated by design. The edge rejects uploads over 10 MB. No hard Vision quota is set (owner decision, to avoid
 self-throttling in a demo); consider a budget ALERT in Google Cloud so a spike is noticed.
+
+
+## Android APK Release CI/CD
+
+Workflow: `.github/workflows/release-android.yml` (`Release Android APK`).
+
+### Required GitHub Actions Secrets
+
+Configure these under **Settings -> Secrets and variables -> Actions**:
+
+| Secret | Value |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | Base64-encoded release `.keystore`/`.jks` (`base64 -w 0 <keystore>`) |
+| `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
+| `ANDROID_KEY_ALIAS` | Key alias inside the keystore |
+| `ANDROID_KEY_PASSWORD` | Key password |
+
+Optional repository variable: `PUBLIC_ORIGIN` (defaults to `https://travelai.minhthuan.dev`).
+
+### Triggering a Release
+
+- **Automatic rolling preview (`main` CI green):** when `CI` completes successfully on `main` (and `HEAD` is not already tagged with a SemVer tag), `Release Android APK` automatically builds the exact tested commit and updates the `android-preview` pre-release (`TravelAI-android-preview-android.apk`). Uses the release keystore when configured, or safely falls back to debug signing so `main` stays green without blocking.
+- **One-click SemVer bump (GitHub Actions -> Release Android APK -> Run workflow):**
+  - Choose `bump`: `patch`, `minor`, `major`, or `custom` (with `custom_version`, e.g. `2.2.0`).
+  - `scripts/compute-release-version.sh` computes the next SemVer tag and monotonic `versionCode = major * 10000 + minor * 100 + patch`.
+  - Runs lint, unit tests, component tests, optional `check:images`, TypeScript check, Expo Android prebuild, Gradle signed release APK build, `apksigner verify`, SHA-256 checksum, and publishes a GitHub Release with `TravelAI-v<version>-android.apk` + `SHA256SUMS.txt`.
+- **Tag push:** pushing any SemVer tag `vX.Y.Z` (or `vX.Y.Z-rc.1`) triggers the same pipeline automatically (strictly requires `ANDROID_KEYSTORE_*` secrets).

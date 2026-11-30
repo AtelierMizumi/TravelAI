@@ -3,14 +3,24 @@ package com.travelai.backend.controller;
 import com.travelai.backend.entity.Place;
 import com.travelai.backend.catalog.LandmarkCatalog;
 import com.travelai.backend.repository.PlaceRepository;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
 
 @RestController
 @RequestMapping("/api/places")
 public class PlaceController {
+
+    private static final int HERO_TAGLINE_MAX_LEN = 600;
+    private static final int HERO_ACCENT_MAX_LEN = 32;
+    private static final Pattern HERO_ACCENT_HEX = Pattern.compile("^#[0-9a-fA-F]{6}$");
 
     private final PlaceRepository repo;
     private final LandmarkCatalog catalog;
@@ -22,7 +32,35 @@ public class PlaceController {
 
     @GetMapping
     public List<Place> getAll() {
-        return repo.findAll();
+        return repo.findAll().stream()
+                .sorted(Comparator
+                        .comparing(Place::getHeroOrder, Comparator.nullsLast(Integer::compareTo))
+                        .thenComparing(Place::getId, Comparator.nullsLast(Long::compareTo)))
+                .toList();
+    }
+
+    @GetMapping("/provinces")
+    public List<Map<String, Object>> provinces() {
+        Map<String, List<Place>> grouped = new LinkedHashMap<>();
+        for (Place place : getAll()) {
+            String key = (place.getProvince() == null || place.getProvince().isBlank())
+                    ? "Khác"
+                    : place.getProvince().trim();
+            grouped.computeIfAbsent(key, ignored -> new java.util.ArrayList<>()).add(place);
+        }
+        return grouped.entrySet().stream().map(entry -> {
+            List<Place> list = entry.getValue();
+            Place lead = list.getFirst();
+            Map<String, Object> dto = new LinkedHashMap<>();
+            dto.put("province", entry.getKey());
+            dto.put("placeCount", list.size());
+            dto.put("heroOrder", lead.getHeroOrder());
+            dto.put("heroTagline", lead.getHeroTagline());
+            dto.put("heroAccent", lead.getHeroAccent());
+            dto.put("heroImageUrl", lead.getImageUrl());
+            dto.put("places", list);
+            return dto;
+        }).toList();
     }
 
     @GetMapping("/resolve")
@@ -38,11 +76,17 @@ public class PlaceController {
 
     @PutMapping("/{id}")
     public ResponseEntity<Place> update(@PathVariable Long id, @RequestBody Place request) {
+        validateHero(request);
         return repo.findById(id).map(place -> {
             com.travelai.backend.catalog.SceneValidation.validate(request.getScenes());
             if (request.getScenes() != null) place.setScenes(request.getScenes());
-            place.setName(request.getName()); place.setDescription(request.getDescription()); place.setImageUrl(request.getImageUrl());
+            place.setName(request.getName());
+            place.setDescription(request.getDescription());
+            place.setImageUrl(request.getImageUrl());
             if (request.getProvince() != null) place.setProvince(request.getProvince());
+            if (request.getHeroOrder() != null) place.setHeroOrder(request.getHeroOrder());
+            if (request.getHeroTagline() != null) place.setHeroTagline(request.getHeroTagline());
+            if (request.getHeroAccent() != null) place.setHeroAccent(request.getHeroAccent());
             return ResponseEntity.ok(repo.save(place));
         }).orElseGet(() -> ResponseEntity.notFound().build());
     }
@@ -50,7 +94,20 @@ public class PlaceController {
     @PostMapping
     public ResponseEntity<Place> add(@RequestBody Place place) {
         com.travelai.backend.catalog.SceneValidation.validate(place.getScenes());
+        validateHero(place);
         return ResponseEntity.ok(repo.save(place));
+    }
+
+    private static void validateHero(Place place) {
+        if (place == null) return;
+        String tagline = place.getHeroTagline();
+        if (tagline != null && tagline.length() > HERO_TAGLINE_MAX_LEN) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "heroTagline must not exceed 600 characters.");
+        }
+        String accent = place.getHeroAccent();
+        if (accent != null && (accent.length() > HERO_ACCENT_MAX_LEN || !HERO_ACCENT_HEX.matcher(accent).matches())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "heroAccent must be a #RRGGBB hex color.");
+        }
     }
 
     @DeleteMapping("/{id}")
