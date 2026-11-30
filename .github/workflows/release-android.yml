@@ -129,6 +129,9 @@ jobs:
           java-version: "17"
 
       - uses: android-actions/setup-android@v3
+        with:
+          # The action's default ("tools platform-tools") fails: sdkmanager no longer has "tools".
+          packages: platform-tools
 
       - uses: gradle/actions/setup-gradle@v4
 

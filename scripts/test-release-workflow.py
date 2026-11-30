@@ -54,6 +54,16 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
         self.assertIn("tsc --noEmit", run_cmd)
         self.assertIn("check:images", run_cmd)
 
+    def test_setup_android_does_not_request_removed_tools_package(self) -> None:
+        # android-actions/setup-android@v3 defaults to "tools platform-tools"; sdkmanager
+        # no longer ships "tools", so the default makes the job fail ("Failed to find package 'tools'").
+        steps = self.release["jobs"]["build-android"]["steps"]
+        setup = [s for s in steps if str(s.get("uses", "")).startswith("android-actions/setup-android")]
+        self.assertEqual(len(setup), 1)
+        packages = str(setup[0].get("with", {}).get("packages", "")).split()
+        self.assertTrue(packages, "packages must be set explicitly")
+        self.assertNotIn("tools", packages)
+
     def test_publish_release_uses_target_sha_for_create_and_edit(self) -> None:
         steps = self.release["jobs"]["publish-release"]["steps"]
         pub_step = next(s for s in steps if s.get("name") == "Create or update GitHub Release")
