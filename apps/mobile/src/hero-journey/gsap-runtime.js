@@ -12,7 +12,11 @@ let registered = false;
 export function ensureGsapRegistered() {
   if (!registered && typeof window !== 'undefined') {
     gsap.ticker.lagSmoothing(0);
-    if (typeof document !== 'undefined' && document.documentElement) {
+    const hasDom =
+      typeof document !== 'undefined' &&
+      Boolean(document.documentElement) &&
+      typeof window.getComputedStyle === 'function';
+    if (hasDom) {
       gsap.registerPlugin(ScrollTrigger);
       if (typeof ScrollTrigger.config === 'function') {
         ScrollTrigger.config({ ignoreMobileResize: true });
