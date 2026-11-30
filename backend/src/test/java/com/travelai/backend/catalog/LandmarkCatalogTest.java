@@ -16,6 +16,7 @@ class LandmarkCatalogTest {
     @Autowired TourRepository tours;
     @Autowired HotelRepository hotels;
     @Autowired PlaceRepository places;
+    @Autowired com.travelai.backend.controller.PlaceController placeController;
 
     @Test void resolvesCatalogAndKeepsOnlySameProvince() {
         var place = catalog.resolve("chua_cau_hoi_an");
@@ -47,5 +48,26 @@ class LandmarkCatalogTest {
         assertNull(result.get("province"));
         assertTrue(((List<?>) result.get("tours")).isEmpty());
         assertTrue(((List<?>) result.get("hotels")).isEmpty());
+    }
+
+    @Test void updatesHeroFieldsAndListsGroupedProvinces() {
+        var place = catalog.resolve("chua_cau_hoi_an");
+        var patch = Place.builder()
+                .name(place.getName())
+                .description(place.getDescription())
+                .imageUrl(place.getImageUrl())
+                .province("Hội An")
+                .heroOrder(1)
+                .heroTagline("Đèn lồng thắp sáng bên sông Hoài")
+                .heroAccent("#F2B863")
+                .build();
+        var updated = placeController.update(place.getId(), patch).getBody();
+        assertNotNull(updated);
+        assertEquals(1, updated.getHeroOrder());
+        assertEquals("#F2B863", updated.getHeroAccent());
+        assertEquals("Đèn lồng thắp sáng bên sông Hoài", updated.getHeroTagline());
+
+        var provinces = placeController.provinces();
+        assertTrue(provinces.stream().anyMatch(row -> "Hội An".equals(row.get("province")) && Integer.valueOf(1).equals(row.get("heroOrder"))));
     }
 }
