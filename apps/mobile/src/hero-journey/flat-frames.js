@@ -106,10 +106,11 @@ export function createDualFlatFrames({
   function renderSide(sideKey) {
     const st = state[sideKey];
     if (!st.el) return;
+    const kindLabel = sideKey === 'left' ? 'Thắng cảnh' : 'Ẩm thực';
     st.el.innerHTML = st.items
       .map(
         (it, i) => `
-      <button type="button" class="hj-pframe ${it.isSponsored ? 'hj-pframe--sponsored' : ''} ${it.isPlaceholder ? 'hj-pframe--placeholder' : ''}" data-i="${i}" aria-pressed="false">
+      <button type="button" class="hj-pframe ${it.isSponsored ? 'hj-pframe--sponsored' : ''} ${it.isPlaceholder ? 'hj-pframe--placeholder' : ''}" data-i="${i}" aria-pressed="false" aria-label="${escapeHtml(kindLabel)}: ${escapeHtml(it.name)} — ${escapeHtml(it.short || '')}">
         <span class="hj-pframe__pin" aria-hidden="true"></span>
         ${it.isSponsored ? `<span class="hj-pframe__tag">${escapeHtml(it.sponsoredBadge || 'Tài trợ')}</span>` : ''}
         ${renderFrameImgMarkup(it, 'desktop')}
@@ -124,7 +125,7 @@ export function createDualFlatFrames({
     const btn = e.target?.closest?.('[data-i]');
     if (!btn) return;
     e.stopPropagation?.();
-    state.left.onPick(Number(btn.dataset.i));
+    state.left.onPick(Number(btn.dataset.i), btn);
   };
 
   const onClickRight = (e) => {
@@ -132,7 +133,7 @@ export function createDualFlatFrames({
     const btn = e.target?.closest?.('[data-i]');
     if (!btn) return;
     e.stopPropagation?.();
-    state.right.onPick(Number(btn.dataset.i));
+    state.right.onPick(Number(btn.dataset.i), btn);
   };
 
   leftContainer?.addEventListener('click', onClickLeft);
