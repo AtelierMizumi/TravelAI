@@ -1,15 +1,20 @@
 package com.travelai.backend.controller;
 
 import com.travelai.backend.entity.User;
-import com.travelai.backend.security.SessionService;
-import org.springframework.transaction.annotation.Transactional;
 import com.travelai.backend.repository.UserRepository;
+import com.travelai.backend.security.ApiSecurity;
+import com.travelai.backend.security.PasswordHashes;
+import com.travelai.backend.security.SessionService;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 @RestController
@@ -29,7 +34,7 @@ public class UserController {
 
     @GetMapping
     public ResponseEntity<?> getAllUsers() {
-        com.travelai.backend.security.ApiSecurity.currentActor().requireAdmin();
+        ApiSecurity.currentActor().requireAdmin();
         List<User> users = userRepository.findAll();
         return ResponseEntity.ok(users);
     }
@@ -37,20 +42,16 @@ public class UserController {
     @Transactional
     @PutMapping("/{id}/toggle-status")
     public ResponseEntity<?> toggleStatus(@PathVariable Long id) {
-        var actor = com.travelai.backend.security.ApiSecurity.currentActor();
+        var actor = ApiSecurity.currentActor();
         actor.requireAdmin();
         if (id != null && actor.id() == id) {
-            return ResponseEntity.badRequest().body(
-                    Map.of("message", "Không thể tự khóa tài khoản quản trị đang đăng nhập")
-            );
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Không thể tự khóa tài khoản quản trị đang đăng nhập");
         }
 
         User user = userRepository.findById(id).orElse(null);
 
         if (user == null) {
-            return ResponseEntity.badRequest().body(
-                    Map.of("message", "User not found")
-            );
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User not found");
         }
 
         String status =
@@ -74,15 +75,13 @@ public class UserController {
     public ResponseEntity<?> makeAdmin(
             @PathVariable Long id
     ) {
-        var actor = com.travelai.backend.security.ApiSecurity.currentActor();
+        var actor = ApiSecurity.currentActor();
         actor.requireAdmin();
 
         User user = userRepository.findById(id).orElse(null);
 
         if (user == null) {
-            return ResponseEntity.badRequest().body(
-                    Map.of("message", "User not found")
-            );
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User not found");
         }
 
         boolean changed = !"ADMIN".equals(user.getRole());
@@ -97,20 +96,16 @@ public class UserController {
     public ResponseEntity<?> removeAdmin(
             @PathVariable Long id
     ) {
-        var actor = com.travelai.backend.security.ApiSecurity.currentActor();
+        var actor = ApiSecurity.currentActor();
         actor.requireAdmin();
         if (id != null && actor.id() == id) {
-            return ResponseEntity.badRequest().body(
-                    Map.of("message", "Không thể tự hạ quyền tài khoản quản trị đang đăng nhập")
-            );
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Không thể tự hạ quyền tài khoản quản trị đang đăng nhập");
         }
 
         User user = userRepository.findById(id).orElse(null);
 
         if (user == null) {
-            return ResponseEntity.badRequest().body(
-                    Map.of("message", "User not found")
-            );
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User not found");
         }
 
         boolean changed = !"USER".equals(user.getRole());
@@ -125,20 +120,16 @@ public class UserController {
     public ResponseEntity<?> deleteUser(
             @PathVariable Long id
     ) {
-        var actor = com.travelai.backend.security.ApiSecurity.currentActor();
+        var actor = ApiSecurity.currentActor();
         actor.requireAdmin();
         if (id != null && actor.id() == id) {
-            return ResponseEntity.badRequest().body(
-                    Map.of("message", "Không thể tự xóa tài khoản quản trị đang đăng nhập")
-            );
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Không thể tự xóa tài khoản quản trị đang đăng nhập");
         }
 
         User user = userRepository.findById(id).orElse(null);
 
         if (user == null) {
-            return ResponseEntity.badRequest().body(
-                    Map.of("message", "User not found")
-            );
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User not found");
         }
 
         sessions.revokeUser(id);
@@ -152,38 +143,41 @@ public class UserController {
         );
     }
 
+    @Transactional
     @PostMapping
     public ResponseEntity<?> createUser(@RequestBody(required = false) User request) {
-        com.travelai.backend.security.ApiSecurity.currentActor().requireAdmin();
+        ApiSecurity.currentActor().requireAdmin();
         if (request == null || request.getEmail() == null || request.getEmail().isBlank()) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Invalid email"));
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid email");
         }
-        String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
-        if (!email.contains("@") || email.length() > 254) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Invalid email"));
+        String email = SessionService.normalizeEmail(request.getEmail());
+        if (!SessionService.isValidEmail(email)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid email");
         }
         if (userRepository.findByEmail(email).isPresent()) {
-            return ResponseEntity.badRequest().body(
-                    Map.of("message", "Email already exists")
-            );
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Email already exists");
         }
         String role = request.getRole() == null ? "USER" : request.getRole().trim().toUpperCase(Locale.ROOT);
         if (!ALLOWED_ROLES.contains(role)) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Invalid role"));
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid role");
         }
         String status = request.getStatus() == null ? "active" : request.getStatus().trim().toLowerCase(Locale.ROOT);
         if (!ALLOWED_STATUSES.contains(status)) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Invalid status"));
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid status");
         }
+        String cleanName = request.getName() == null ? "" : SessionService.sanitizeDisplayName(request.getName());
+        String cleanBio = request.getBio() == null ? "" : SessionService.validateBio(request.getBio());
+        String cleanAvatar = request.getAvatar() == null ? "" : SessionService.validateAvatar(request.getAvatar(), "");
+        String encodedPassword = PasswordHashes.encode(request.getPassword());
 
         User user = User.builder()
-                .name(request.getName() == null ? "" : request.getName().trim())
+                .name(cleanName)
                 .email(email)
-                .password(com.travelai.backend.security.PasswordHashes.encode(request.getPassword()))
+                .password(encodedPassword)
                 .role(role)
                 .status(status)
-                .bio(request.getBio() == null ? "" : request.getBio())
-                .avatar(request.getAvatar() == null ? "" : request.getAvatar())
+                .bio(cleanBio)
+                .avatar(cleanAvatar)
                 .build();
 
         return ResponseEntity.ok(userRepository.save(user));
@@ -195,45 +189,45 @@ public class UserController {
             @PathVariable Long id,
             @RequestBody(required = false) User request
     ) {
-        var actor = com.travelai.backend.security.ApiSecurity.currentActor();
+        var actor = ApiSecurity.currentActor();
         actor.requireAdmin();
         if (request == null) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Invalid request"));
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid request");
         }
         User user = userRepository.findById(id).orElse(null);
 
         if (user == null) {
-            return ResponseEntity.badRequest().body(
-                    Map.of("message", "User not found")
-            );
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User not found");
         }
 
         String nextRole = request.getRole() == null ? user.getRole() : request.getRole().trim().toUpperCase(Locale.ROOT);
         if (nextRole != null && !ALLOWED_ROLES.contains(nextRole)) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Invalid role"));
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid role");
         }
         String nextStatus = request.getStatus() == null ? user.getStatus() : request.getStatus().trim().toLowerCase(Locale.ROOT);
         if (nextStatus != null && !ALLOWED_STATUSES.contains(nextStatus)) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Invalid status"));
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid status");
         }
         if (actor.id() == id && (!"ADMIN".equals(nextRole) || "blocked".equals(nextStatus))) {
-            return ResponseEntity.badRequest().body(
-                    Map.of("message", "Không thể tự khóa hoặc hạ quyền tài khoản quản trị đang đăng nhập")
-            );
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Không thể tự khóa hoặc hạ quyền tài khoản quản trị đang đăng nhập");
         }
 
-        boolean revoke = !java.util.Objects.equals(user.getRole(), nextRole)
-                || "blocked".equalsIgnoreCase(nextStatus);
-        if (request.getName() != null) user.setName(request.getName().trim());
+        String nextName = request.getName() == null ? null : SessionService.sanitizeDisplayName(request.getName());
+        String nextBio = request.getBio() == null ? null : SessionService.validateBio(request.getBio());
+        String nextAvatar = request.getAvatar() == null ? null : SessionService.validateAvatar(request.getAvatar(), user.getAvatar());
+        String encodedPassword = (request.getPassword() != null && !request.getPassword().isEmpty())
+                ? PasswordHashes.encode(request.getPassword())
+                : null;
+
+        boolean revoke = !Objects.equals(user.getRole(), nextRole)
+                || "blocked".equalsIgnoreCase(nextStatus)
+                || encodedPassword != null;
+        if (nextName != null) user.setName(nextName);
         if (nextRole != null) user.setRole(nextRole);
         if (nextStatus != null) user.setStatus(nextStatus);
-        if (request.getBio() != null) user.setBio(request.getBio());
-        if (request.getAvatar() != null) user.setAvatar(request.getAvatar());
-
-        if (request.getPassword() != null && !request.getPassword().isBlank()) {
-            user.setPassword(com.travelai.backend.security.PasswordHashes.encode(request.getPassword()));
-            revoke = true;
-        }
+        if (nextBio != null) user.setBio(nextBio);
+        if (nextAvatar != null) user.setAvatar(nextAvatar);
+        if (encodedPassword != null) user.setPassword(encodedPassword);
 
         User saved = userRepository.save(user);
         if (revoke) sessions.revokeUser(id);
