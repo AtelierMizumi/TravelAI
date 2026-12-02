@@ -122,8 +122,14 @@ public class AdminController {
 
     /** Full catalog including inactive rows; ApiSecurity restricts /api/admin to ADMIN. */
     @GetMapping("/catalog/tours")
-    public Object catalogTours() { return tours.findAllByOrderByIdDesc(); }
+    public Object catalogTours() {
+        com.travelai.backend.security.ApiSecurity.currentActor().requireAdmin();
+        return tours.findAllByOrderByIdDesc();
+    }
 
     @GetMapping("/catalog/hotels")
-    public Object catalogHotels() { return hotels.findAllByOrderByIdDesc(); }
+    public Object catalogHotels() {
+        com.travelai.backend.security.ApiSecurity.currentActor().requireAdmin();
+        return hotels.findAllByOrderByIdDesc();
+    }
 }

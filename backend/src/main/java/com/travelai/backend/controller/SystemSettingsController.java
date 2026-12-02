@@ -22,7 +22,7 @@ public class SystemSettingsController {
     }
 
     @PutMapping
-    public ResponseEntity<?> updateSettings(@RequestBody SystemSettings request) {
+    public ResponseEntity<?> updateSettings(@RequestBody(required = false) SystemSettings request) {
         return ResponseEntity.ok(service.update(ApiSecurity.currentActor(), request));
     }
 }
