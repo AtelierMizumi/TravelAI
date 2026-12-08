@@ -1,0 +1,126 @@
+name: Release Desktop
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag name for the release, e.g. v2.2.0 (created as a release if it does not exist)"
+        required: true
+        type: string
+      draft:
+        description: "Create the release as a draft when it does not exist yet"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-desktop-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN || 'https://travelai.minhthuan.dev' }}
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux
+          - os: windows-latest
+            target: win
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            apps/mobile/package-lock.json
+            apps/desktop/package-lock.json
+      - name: Check the tag is a SemVer version
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::Tag '$TAG' is not vX.Y.Z"; exit 1; }
+      - name: Desktop unit tests
+        working-directory: apps/desktop
+        run: node --test tests/*.test.mjs
+      - name: Export the web bundle
+        working-directory: apps/mobile
+        env:
+          EXPO_PUBLIC_API_URL: ${{ env.PUBLIC_ORIGIN }}/api
+          EXPO_PUBLIC_AI_API_URL: ${{ env.PUBLIC_ORIGIN }}/ai
+        run: |
+          npm ci --no-audit --no-fund
+          npx expo export --platform web
+      - name: Package the desktop app
+        working-directory: apps/desktop
+        run: |
+          npm ci --no-audit --no-fund
+          npx electron-builder --${{ matrix.target }} --publish never -c.extraMetadata.version="${TAG#v}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.target }}
+          path: |
+            apps/desktop/out/*.AppImage
+            apps/desktop/out/*.deb
+            apps/desktop/out/*.exe
+            apps/desktop/out/*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish to the GitHub release
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: assets
+      - name: Checksums for the desktop files
+        run: bash scripts/merge-checksums.sh assets SHA256SUMS-desktop.txt
+      - name: Create the release if the Android workflow has not, then upload
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            DRAFT_FLAG=()
+            if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.draft }}" == "true" ]]; then DRAFT_FLAG=(--draft); fi
+            gh release create "$TAG" --title "TravelAI $TAG" --notes "Desktop builds (Linux AppImage and deb, Windows installer and zip). Unsigned: Windows SmartScreen will warn. Verify files with SHA256SUMS-desktop.txt." --target "$GITHUB_SHA" "${DRAFT_FLAG[@]}"
+          fi
+          gh release upload "$TAG" assets/* --clobber
+
+  notify-failure:
+    name: Report failure
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [build, publish]
+    if: failure()
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Open or update the ci-failure issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NOTIFY_WEBHOOK_URL: ${{ secrets.NOTIFY_WEBHOOK_URL }}
+        run: bash scripts/ci-notify.sh "${{ github.workflow }}" "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" "${{ github.sha }}"
