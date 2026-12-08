@@ -22,7 +22,15 @@ mkdir -p "$STATE" "$DEPLOY_DIR/backups"
 chmod 700 "$DEPLOY_DIR/backups"
 
 log() { printf '%s %s\n' "$(date -Is)" "$*" >> "$LOG"; echo "$*"; }
-notify() { "$NOTIFY" "TravelAI deploy" "$1" >/dev/null 2>&1 || true; }
+# Desktop notice on the server, plus an optional webhook (Discord/Slack-compatible JSON). A failed webhook is logged, not hidden.
+notify() {
+  "$NOTIFY" "TravelAI deploy" "$1" >/dev/null 2>&1 || true
+  [ -n "${DEPLOY_WEBHOOK_URL:-}" ] || return 0
+  local text; text=$(printf 'TravelAI deploy: %s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g')
+  "$CURL" -fsS -m 10 -X POST -H 'Content-Type: application/json' \
+    -d "{\"text\":\"$text\",\"content\":\"$text\"}" "$DEPLOY_WEBHOOK_URL" >/dev/null 2>&1 \
+    || printf '%s webhook failed (check DEPLOY_WEBHOOK_URL in agent.env)\n' "$(date -Is)" >> "$LOG"
+}
 
 exec 9> "$DEPLOY_DIR/agent.lock"
 flock -n 9 || exit 0

@@ -8,6 +8,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 RELEASE_WF = ROOT / ".github" / "workflows" / "release-android.yml"
+DESKTOP_WF = ROOT / ".github" / "workflows" / "release-desktop.yml"
 CI_WF = ROOT / ".github" / "workflows" / "ci.yml"
 
 
@@ -76,6 +77,69 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
         steps = self.ci["jobs"]["scripts"]["steps"]
         cmds = "\n".join(str(s.get("run", "")) for s in steps)
         self.assertIn("scripts/test-release-workflow.py", cmds)
+
+
+class FailureNotificationContractTest(unittest.TestCase):
+    """Every workflow that can break the pipeline reports the failure through scripts/ci-notify.sh."""
+
+    def _check(self, path: Path) -> None:
+        wf = load_yaml(path)
+        jobs = wf["jobs"]
+        self.assertIn("notify-failure", jobs, f"{path.name} has no notify-failure job")
+        job = jobs["notify-failure"]
+        self.assertTrue(job["if"].replace(" ", "").startswith("failure()"))
+        others = sorted(name for name in jobs if name != "notify-failure")
+        self.assertEqual(sorted(job["needs"]), others)
+        self.assertEqual(job["permissions"].get("issues"), "write")
+        script_step = " ".join(str(step.get("run", "")) for step in job["steps"])
+        self.assertIn("scripts/ci-notify.sh", script_step)
+
+    def test_ci_reports_failures(self) -> None:
+        self._check(CI_WF)
+
+    def test_release_android_reports_failures(self) -> None:
+        self._check(RELEASE_WF)
+
+    def test_release_desktop_reports_failures(self) -> None:
+        self._check(DESKTOP_WF)
+
+    def test_ci_does_not_cancel_runs_on_main(self) -> None:
+        cancel = str(load_yaml(CI_WF)["concurrency"]["cancel-in-progress"])
+        self.assertIn("pull_request", cancel)
+
+    def test_uptime_workflow_is_scheduled_and_reports(self) -> None:
+        wf = load_yaml(ROOT / ".github" / "workflows" / "uptime.yml")
+        self.assertIn("schedule", wf["on"])
+        self.assertIn("workflow_dispatch", wf["on"])
+        steps = " ".join(str(s.get("run", "")) for job in wf["jobs"].values() for s in job["steps"])
+        self.assertIn("scripts/check-uptime.sh", steps)
+        self.assertIn("scripts/ci-notify.sh", steps)
+
+
+class DesktopReleaseContractTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.wf = load_yaml(DESKTOP_WF)
+
+    def test_triggers_are_tags_and_manual(self) -> None:
+        on = self.wf["on"]
+        self.assertEqual(on["push"]["tags"], ["v*"])
+        self.assertIn("workflow_dispatch", on)
+
+    def test_build_matrix_covers_linux_and_windows(self) -> None:
+        oses = sorted(item["os"] for item in self.wf["jobs"]["build"]["strategy"]["matrix"]["include"])
+        self.assertEqual(oses, ["ubuntu-latest", "windows-latest"])
+
+    def test_checksums_come_from_the_publish_job_only(self) -> None:
+        jobs = self.wf["jobs"]
+        self.assertIn("build", jobs["publish"]["needs"])
+        text = lambda job: " ".join(str(s.get("run", "")) for s in job["steps"])
+        self.assertIn("scripts/merge-checksums.sh", text(jobs["publish"]))
+        self.assertNotIn("merge-checksums", text(jobs["build"]))
+        self.assertEqual(jobs["publish"]["permissions"].get("contents"), "write")
+
+    def test_desktop_checksums_do_not_clobber_the_android_file(self) -> None:
+        publish = " ".join(str(s.get("run", "")) for s in self.wf["jobs"]["publish"]["steps"])
+        self.assertIn("SHA256SUMS-desktop.txt", publish)
 
 
 if __name__ == "__main__":
