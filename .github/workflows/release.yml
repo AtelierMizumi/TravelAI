@@ -1,0 +1,169 @@
+name: Release
+
+# Automatic SemVer release. The next version comes from Conventional Commits since the
+# latest vX.Y.Z tag (scripts/next-release-bump.sh); nothing is committed back to main
+# (it needs a pull request), the version lives in the tag and is injected at build time.
+#
+# Automatic runs are opt-in: set the repository variable AUTO_RELEASE=true.
+# Manual runs (Actions -> Release -> Run workflow) always work and default to a dry run.
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "auto = decide from Conventional Commits"
+        type: choice
+        default: auto
+        options: [auto, patch, minor, major]
+      dry_run:
+        description: "Only report the version that would be released"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan the release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && vars.AUTO_RELEASE == 'true')
+    outputs:
+      release: ${{ steps.plan.outputs.release }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      previous_tag: ${{ steps.plan.outputs.previous_tag }}
+      bump: ${{ steps.plan.outputs.bump }}
+      sha: ${{ steps.plan.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Decide the next version
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          REQUESTED: ${{ inputs.bump || 'auto' }}
+        run: |
+          SHA="$(git rev-parse HEAD)"
+          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
+
+          if ! git merge-base --is-ancestor "$SHA" origin/main; then
+            echo "::notice::${SHA::7} is not on main; nothing to release."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ -n "$(git tag --points-at "$SHA" 'v[0-9]*')" ]]; then
+            echo "::notice::${SHA::7} already has a release tag."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          PREV="$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)"
+          if [[ "$REQUESTED" == "auto" ]]; then
+            BUMP="$(bash scripts/next-release-bump.sh "$PREV" "$SHA")"
+          else
+            BUMP="$REQUESTED"
+          fi
+          echo "bump=${BUMP}" >> "$GITHUB_OUTPUT"
+          if [[ "$BUMP" == "none" ]]; then
+            echo "::notice::No feat/fix/perf/breaking commit since ${PREV:-the beginning}; no release."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          BASE_TAG="$PREV" bash scripts/compute-release-version.sh "$BUMP" >> "$GITHUB_OUTPUT"
+          echo "release=true" >> "$GITHUB_OUTPUT"
+
+      - name: Summary
+        env:
+          RELEASE: ${{ steps.plan.outputs.release }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          PREV: ${{ steps.plan.outputs.previous_tag }}
+          BUMP: ${{ steps.plan.outputs.bump }}
+          DRY: ${{ inputs.dry_run || 'false' }}
+        run: |
+          {
+            echo "### Release plan"
+            echo "- Release: \`${RELEASE}\`"
+            echo "- Previous tag: \`${PREV:-none}\`"
+            echo "- Bump: \`${BUMP:-n/a}\`"
+            echo "- Next tag: \`${TAG:-n/a}\`"
+            echo "- Dry run: \`${DRY}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: Tag, publish and start the builds
+    needs: [plan]
+    if: needs.plan.outputs.release == 'true' && (github.event_name != 'workflow_dispatch' || !inputs.dry_run)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.plan.outputs.tag }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      PREV: ${{ needs.plan.outputs.previous_tag }}
+      SHA: ${{ needs.plan.outputs.sha }}
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - name: Create the GitHub release (this creates the tag)
+        run: |
+          # Without the Android keystore the APK is debug signed: never present it as a stable release.
+          FLAGS=()
+          if [[ "$HAS_KEYSTORE" != "true" ]]; then FLAGS+=(--prerelease); fi
+
+          NOTES_ARGS=(-f "tag_name=${TAG}" -f "target_commitish=${SHA}")
+          if [[ -n "$PREV" ]]; then NOTES_ARGS+=(-f "previous_tag_name=${PREV}"); fi
+          gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" "${NOTES_ARGS[@]}" --jq .body > notes.md
+          {
+            echo
+            echo "---"
+            echo "Binaries (Android APK, Linux and Windows desktop) and their SHA-256 files are attached by the"
+            echo "\`Release Android APK\` and \`Release Desktop\` runs started for this tag; they can take a while."
+          } >> notes.md
+
+          gh release create "$TAG" --target "$SHA" --title "TravelAI ${TAG}" --notes-file notes.md "${FLAGS[@]}"
+
+      - name: Start the binary builds from the tag
+        run: |
+          # A release created with GITHUB_TOKEN does not fire the tag-push workflows, so start them explicitly.
+          DEBUG=false
+          if [[ "$HAS_KEYSTORE" != "true" ]]; then DEBUG=true; fi
+          gh workflow run release-android.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" \
+            -f bump=custom -f "custom_version=${VERSION}" -f "prerelease=${DEBUG}" -f "allow_debug_signing=${DEBUG}"
+          gh workflow run release-desktop.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" \
+            -f "tag=${TAG}" -f draft=false
+
+  notify-failure:
+    name: Report failure
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [plan, release]
+    if: failure()
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Open or update the ci-failure issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NOTIFY_WEBHOOK_URL: ${{ secrets.NOTIFY_WEBHOOK_URL }}
+        run: bash scripts/ci-notify.sh "${{ github.workflow }}" "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" "${{ github.sha }}"
