@@ -124,6 +124,7 @@ jobs:
       - run: bash scripts/test-compose-secrets.sh
       - run: bash scripts/test-deploy-agent.sh
       - run: bash scripts/test-release-version.sh
+      - run: bash scripts/test-next-release-bump.sh
       - run: bash scripts/test-ci-notify.sh
       - run: bash scripts/test-check-uptime.sh
       - run: bash scripts/test-merge-checksums.sh

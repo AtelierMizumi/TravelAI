@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 RELEASE_WF = ROOT / ".github" / "workflows" / "release-android.yml"
 DESKTOP_WF = ROOT / ".github" / "workflows" / "release-desktop.yml"
 CI_WF = ROOT / ".github" / "workflows" / "ci.yml"
+AUTO_WF = ROOT / ".github" / "workflows" / "release.yml"
 
 
 def load_yaml(path: Path) -> dict:
@@ -103,6 +104,9 @@ class FailureNotificationContractTest(unittest.TestCase):
     def test_release_desktop_reports_failures(self) -> None:
         self._check(DESKTOP_WF)
 
+    def test_auto_release_reports_failures(self) -> None:
+        self._check(AUTO_WF)
+
     def test_ci_does_not_cancel_runs_on_main(self) -> None:
         cancel = str(load_yaml(CI_WF)["concurrency"]["cancel-in-progress"])
         self.assertIn("pull_request", cancel)
@@ -140,6 +144,68 @@ class DesktopReleaseContractTest(unittest.TestCase):
     def test_desktop_checksums_do_not_clobber_the_android_file(self) -> None:
         publish = " ".join(str(s.get("run", "")) for s in self.wf["jobs"]["publish"]["steps"])
         self.assertIn("SHA256SUMS-desktop.txt", publish)
+
+
+class AutoReleaseContractTest(unittest.TestCase):
+    """release.yml turns Conventional Commits on main into a tag, a release and both binary builds."""
+
+    def setUp(self) -> None:
+        self.wf = load_yaml(AUTO_WF)
+        self.jobs = self.wf["jobs"]
+
+    def _run(self, job: str) -> str:
+        return " ".join(str(s.get("run", "")) for s in self.jobs[job]["steps"])
+
+    def test_triggers_are_main_ci_and_manual(self) -> None:
+        on = self.wf["on"]
+        self.assertEqual(on["workflow_run"]["workflows"], ["CI"])
+        self.assertEqual(on["workflow_run"]["branches"], ["main"])
+        self.assertEqual(on["workflow_dispatch"]["inputs"]["dry_run"]["default"], True)
+
+    def test_automatic_runs_need_green_ci_and_explicit_opt_in(self) -> None:
+        cond = self.jobs["plan"]["if"]
+        self.assertIn("conclusion == 'success'", cond)
+        self.assertIn("vars.AUTO_RELEASE == 'true'", cond)
+
+    def test_plan_is_read_only_and_decides_from_commits(self) -> None:
+        self.assertEqual(self.wf["permissions"], {"contents": "read"})
+        self.assertIn("scripts/next-release-bump.sh", self._run("plan"))
+        self.assertIn("scripts/compute-release-version.sh", self._run("plan"))
+
+    def test_release_job_never_runs_on_dry_run_or_without_a_release(self) -> None:
+        cond = self.jobs["release"]["if"]
+        self.assertIn("needs.plan.outputs.release == 'true'", cond)
+        self.assertIn("!inputs.dry_run", cond)
+        self.assertEqual(self.jobs["release"]["needs"], ["plan"])
+
+    def test_release_job_has_only_the_scopes_it_needs(self) -> None:
+        self.assertEqual(self.jobs["release"]["permissions"], {"contents": "write", "actions": "write"})
+
+    def test_release_is_created_at_the_planned_sha_and_builds_start_from_the_tag(self) -> None:
+        run = self._run("release")
+        self.assertIn('--target "$SHA"', run)
+        self.assertIn("gh workflow run release-android.yml", run)
+        self.assertIn("gh workflow run release-desktop.yml", run)
+        self.assertEqual(run.count('--ref "$TAG"'), 2)
+
+    def test_debug_signed_apk_is_never_a_stable_release(self) -> None:
+        run = self._run("release")
+        self.assertIn("--prerelease", run)
+        self.assertIn("allow_debug_signing", run)
+        self.assertIn("ANDROID_KEYSTORE_BASE64", str(self.jobs["release"]["env"]["HAS_KEYSTORE"]))
+
+    def test_concurrent_releases_are_queued_not_cancelled(self) -> None:
+        self.assertEqual(self.wf["concurrency"], {"group": "release", "cancel-in-progress": False})
+
+    def test_ci_runs_the_bump_script_tests(self) -> None:
+        cmds = "\n".join(str(s.get("run", "")) for s in load_yaml(CI_WF)["jobs"]["scripts"]["steps"])
+        self.assertIn("scripts/test-next-release-bump.sh", cmds)
+
+    def test_android_dispatch_guard_allows_a_tag_on_the_built_commit(self) -> None:
+        steps = load_yaml(RELEASE_WF)["jobs"]["prepare"]["steps"]
+        guard = next(s for s in steps if str(s.get("name", "")).startswith("Guard against duplicate tag"))
+        self.assertIn("different commit", guard["run"])
+        self.assertIn("rev-parse HEAD", guard["run"])
 
 
 if __name__ == "__main__":
