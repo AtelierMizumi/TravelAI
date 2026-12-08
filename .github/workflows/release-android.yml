@@ -93,8 +93,12 @@ jobs:
       - name: Guard against duplicate tag on workflow_dispatch
         if: github.event_name == 'workflow_dispatch'
         run: |
-          if git rev-parse "refs/tags/${{ steps.ver.outputs.tag }}" >/dev/null 2>&1; then
-            echo "::error::Tag ${{ steps.ver.outputs.tag }} already exists."
+          # The Release workflow creates the tag first and starts this run from it, so an existing
+          # tag is fine when it points at the commit being built; anything else is a duplicate.
+          TAG_NAME="${{ steps.ver.outputs.tag }}"
+          if git rev-parse "refs/tags/${TAG_NAME}" >/dev/null 2>&1 \
+            && [[ "$(git rev-parse "refs/tags/${TAG_NAME}^{commit}")" != "$(git rev-parse HEAD)" ]]; then
+            echo "::error::Tag ${TAG_NAME} already exists on a different commit."
             exit 1
           fi
 
