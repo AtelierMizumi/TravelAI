@@ -74,10 +74,31 @@ Known limitation: schema is managed by `ddl-auto=update` (no migration tool).
 ## Tunnel down?
 `docker logs travelai-prod-cloudflared-1 | tail`. Typical causes: no internet, wrong/refreshed token, route missing in the dashboard.
 
+## Failure alerts
+- **CI / release / uptime:** a failed run on `main`, a tag, or the 30-minute `Uptime` probe opens one issue labelled `ci-failure`
+  (`CI failure: <workflow>`) and then comments on it for repeats. Close the issue when fixed. Failures on pull requests show on the PR only.
+- **Chat webhook (optional):** add the Actions secret `NOTIFY_WEBHOOK_URL` (Discord or Slack incoming webhook). Without it only the issue is created.
+- **Deploy agent:** besides `notify-send` on the server, set `DEPLOY_WEBHOOK_URL` in `~/deploy/agent.env` to get the same message in chat.
+  A webhook that cannot be reached is written to `history.log` as `webhook failed`; it never blocks a rollback.
+- **Not covered:** the Google Cloud Vision budget alert below is still a manual setting in Google Cloud.
+
 ## Abuse controls
 `/ai/detect` is unauthenticated by design. The edge rejects uploads over 10 MB. No hard Vision quota is set (owner decision, to avoid
 self-throttling in a demo); consider a budget ALERT in Google Cloud so a spike is noticed.
 
+
+## Device testing
+
+Latest evidence: `docs/deploy/evidence/android-v2.1.0.md` (v2.1.0 on Waydroid: checksum, `apksigner verify`, install, launch). Repeat for each release:
+
+```bash
+gh release download <tag> -p '*.apk' -p 'SHA256SUMS.txt'
+sha256sum -c SHA256SUMS.txt
+apksigner verify --print-certs -v TravelAI-<tag>-android.apk
+adb install -r TravelAI-<tag>-android.apk && adb shell am start -n com.anonymous.travelai/.MainActivity
+```
+
+Record only steps actually performed; mark the rest "not tested" (issue #50 closes on real results only).
 
 ## Android APK Release CI/CD
 

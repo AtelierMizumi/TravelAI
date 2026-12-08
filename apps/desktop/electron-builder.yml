@@ -1,0 +1,20 @@
+appId: dev.minhthuan.travelai
+productName: TravelAI
+directories:
+  output: out
+files:
+  - src/**
+  - package.json
+extraResources:
+  - from: ../mobile/dist
+    to: web
+artifactName: TravelAI-${version}-${os}-${arch}.${ext}
+linux:
+  target: [AppImage, deb]
+  category: Travel
+  maintainer: TravelAI team <noreply@travelai.invalid>
+win:
+  target: [nsis, zip]
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true

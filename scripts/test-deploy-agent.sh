@@ -13,6 +13,7 @@ new_env() {  # creates an isolated deploy dir with stubs; echoes its path
   printf 'PUBLIC_ORIGIN=https://demo.example\n' > "$d/travelai/.env"
   cat > "$d/bin/curl" <<'STUB'
 #!/usr/bin/env bash
+case "$*" in *hooks.example*) echo "WEBHOOK $*" >> "$DEPLOY_DIR/webhook.log"; [ -e "$DEPLOY_DIR/fake.webhookfail" ] && exit 22; exit 0 ;; esac
 printf '{"workflow_runs":[{"head_sha":"%s"}]}' "$(cat "$DEPLOY_DIR/fake.latest")"
 STUB
   cat > "$d/bin/git" <<'STUB'
@@ -93,6 +94,22 @@ run_agent "$d"
 d=$(new_env); echo "$SHA_B" > "$d/fake.latest"; echo "sha-bbbbbbbbbbbb" > "$d/fake.badtags"
 run_agent "$d"
 grep -q "FAILED" "$d/history.log" && ok "history log records the failure" || bad "history log records the failure"
+# 9. failed deploy is pushed to the webhook when one is configured
+d=$(new_env); echo "$SHA_B" > "$d/fake.latest"; echo "sha-bbbbbbbbbbbb" > "$d/fake.badtags"
+DEPLOY_WEBHOOK_URL=https://hooks.example/x run_agent "$d"
+grep -q "failed" "$d/webhook.log" 2>/dev/null && ok "failed deploy is posted to the webhook" || bad "failed deploy is posted to the webhook"
+
+# 10. an unreachable webhook is logged, never swallowed, and never blocks the rollback
+d=$(new_env); mkdir -p "$d/state"; echo "$SHA_A" > "$d/state/current.sha"; echo "sha-aaaaaaaaaaaa" > "$d/state/current.tag"
+echo "$SHA_B" > "$d/fake.latest"; echo "sha-bbbbbbbbbbbb" > "$d/fake.badtags"; touch "$d/fake.webhookfail"
+DEPLOY_WEBHOOK_URL=https://hooks.example/x run_agent "$d"
+grep -q "webhook failed" "$d/history.log" && [ "$(grep -c '^UP ' "$d/calls.log")" = 2 ] \
+  && ok "webhook failure is logged and the rollback still happens" || bad "webhook failure is logged and the rollback still happens"
+
+# 11. no webhook configured -> nothing is posted
+d=$(new_env); echo "$SHA_B" > "$d/fake.latest"; echo "sha-bbbbbbbbbbbb" > "$d/fake.badtags"
+run_agent "$d"
+[ ! -e "$d/webhook.log" ] && ok "no webhook call without DEPLOY_WEBHOOK_URL" || bad "no webhook call without DEPLOY_WEBHOOK_URL"
 # --- scripts/prod-apply.sh: recreate services after a .env change, with the agent's compose files and tag ---
 apply="$(cd "$(dirname "$0")" && pwd)/prod-apply.sh"
 run_apply() {  # $1=dir, rest=services
