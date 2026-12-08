@@ -125,3 +125,21 @@ Optional repository variable: `PUBLIC_ORIGIN` (defaults to `https://travelai.min
   - `scripts/compute-release-version.sh` computes the next SemVer tag and monotonic `versionCode = major * 10000 + minor * 100 + patch`.
   - Runs lint, unit tests, component tests, optional `check:images`, TypeScript check, Expo Android prebuild, Gradle signed release APK build, `apksigner verify`, SHA-256 checksum, and publishes a GitHub Release with `TravelAI-v<version>-android.apk` + `SHA256SUMS.txt`.
 - **Tag push:** pushing any SemVer tag `vX.Y.Z` (or `vX.Y.Z-rc.1`) triggers the same pipeline automatically (strictly requires `ANDROID_KEYSTORE_*` secrets).
+
+## Automatic versioned release (`Release` workflow)
+
+Workflow: `.github/workflows/release.yml`. It turns Conventional Commits on `main` into a SemVer tag, a GitHub release and the Android and desktop binaries. Nothing is committed back to `main` (the ruleset requires a pull request and linear history): the version lives in the tag and is injected at build time (Android `versionName`/`versionCode`, desktop `extraMetadata.version`).
+
+| Step | What happens |
+|---|---|
+| Trigger | `CI` finishes green on `main`, only when the repository variable `AUTO_RELEASE` is `true`. Manual runs (Actions -> Release -> Run workflow) always work and default to a dry run. |
+| Decide | `scripts/next-release-bump.sh <last vX.Y.Z tag>`: `type!:` or a `BREAKING CHANGE:` footer is `major`, `feat` is `minor`, `fix`/`perf`/`revert` is `patch`; `docs`, `ci`, `chore`, `test`, `refactor` alone do not release. A commit that is already tagged is skipped. |
+| Publish | The release is created at the CI-tested commit with generated notes; the tag is created with it. |
+| Build | `Release Android APK` and `Release Desktop` are started from the tag and attach the APK, the Linux and Windows files and their SHA-256 files. |
+
+Before relying on it:
+
+- Opt in once with `gh variable set AUTO_RELEASE --body true`. The first automatic run after that releases everything since `v2.1.0` (a `minor` bump, `v2.2.0`).
+- Without the `ANDROID_KEYSTORE_*` secrets the APK is debug signed, so the release is created as a pre-release. Add the four secrets (see above) to get a stable release.
+- A failure in the workflow opens or updates the `ci-failure` issue like the other workflows.
+- Add the CI jobs as required status checks of the `main` ruleset so a red build cannot be merged (the ruleset currently requires only a pull request, linear history and no deletion).
