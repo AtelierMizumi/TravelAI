@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   governance:
@@ -124,10 +124,24 @@ jobs:
       - run: bash scripts/test-compose-secrets.sh
       - run: bash scripts/test-deploy-agent.sh
       - run: bash scripts/test-release-version.sh
+      - run: bash scripts/test-ci-notify.sh
+      - run: bash scripts/test-check-uptime.sh
+      - run: bash scripts/test-merge-checksums.sh
       - run: python3 -I scripts/test-patch-android-release-gradle.py
       - run: python3 -I scripts/test-release-workflow.py
       - run: python3 -I scripts/seed/test_dataset.py
       - run: python3 -I scripts/seed/test_seed_demo.py
+
+  desktop:
+    name: Desktop shell tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node --test apps/desktop/tests/*.test.mjs
 
   compose-smoke:
     name: Compose stack, seed and smoke
@@ -193,7 +207,7 @@ jobs:
     name: Publish images (GHCR)
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [governance, secret-scan, backend, mobile, ai, scripts, compose-smoke]
+    needs: [governance, secret-scan, backend, mobile, ai, scripts, desktop, compose-smoke]
     if: github.event_name == 'push'
     permissions:
       contents: read
@@ -248,3 +262,20 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=web
           cache-to: type=gha,scope=web,mode=max
+
+  notify-failure:
+    name: Report failure
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [governance, secret-scan, backend, mobile, ai, scripts, desktop, compose-smoke, publish]
+    if: failure() && github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Open or update the ci-failure issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NOTIFY_WEBHOOK_URL: ${{ secrets.NOTIFY_WEBHOOK_URL }}
+        run: bash scripts/ci-notify.sh "${{ github.workflow }}" "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" "${{ github.sha }}"
