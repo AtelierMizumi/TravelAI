@@ -21,6 +21,10 @@ import { useRealtime } from "@/hooks/use-realtime";
 import { useResource } from "@/hooks/use-resource";
 import { api } from "@/services/api";
 import {
+  MARKETPLACE_ENTRY_TILES,
+  marketplaceTilesVisible,
+} from "@/services/feature-flags";
+import {
   getMonetizationAccents,
   getTierPalette,
 } from "@/services/monetization-helpers";
@@ -379,9 +383,7 @@ export default function Profile() {
         <View style={styles.navGrid}>
           {[
             { href: "/subscriptions", label: "Gói VIP & Quảng cáo" },
-            { href: "/marketplace/checkout", label: "Đặt tour VNPay" },
-            { href: "/marketplace/premium", label: "Gói Premium" },
-            { href: "/marketplace/shop", label: "Shop Dashboard" },
+            ...(marketplaceTilesVisible() ? MARKETPLACE_ENTRY_TILES : []),
             { href: "/messages", label: "Tin nhắn" },
             { href: "/notifications", label: "Thông báo" },
             { href: "/settings", label: "Cài đặt" },
