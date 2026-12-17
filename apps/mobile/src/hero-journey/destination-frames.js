@@ -27,6 +27,26 @@ function escapeHtml(value) {
     .replace(/"/g, '&quot;');
 }
 
+// Image fallback chain: original URL on first error, then a placeholder. Attached as
+// listeners after markup insertion so no JS is ever built from data (no inline on* handlers).
+function wireImageFallbacks(container) {
+  if (!container) return;
+  container.querySelectorAll('img[data-placeholder-src]').forEach(img => {
+    img.addEventListener('error', () => {
+      if (img.dataset.fallbackStage === '0' && img.dataset.fallbackSrc) {
+        img.dataset.fallbackStage = '1';
+        img.removeAttribute('srcset');
+        img.src = img.dataset.fallbackSrc;
+        return;
+      }
+      if (img.dataset.fallbackStage === 'final') return;
+      img.dataset.fallbackStage = 'final';
+      img.removeAttribute('srcset');
+      img.src = img.dataset.placeholderSrc;
+    });
+  });
+}
+
 function makeUpdatingPlaceholder(kindLabel) {
   return {
     id: `updating-${kindLabel}`,
@@ -60,7 +80,7 @@ function renderFrameImgMarkup(it) {
   const asset = resolveResponsiveAsset(it.img, it.name);
   const srcsetAttr = asset.srcset ? ` srcset="${escapeHtml(asset.srcset)}" sizes="(max-width:767px) 44vw, 18vw"` : '';
   const blurBg = asset.blurSrc ? ` style="background-image:url('${escapeHtml(asset.blurSrc)}');background-size:cover"` : '';
-  return `<span class="hj-pframe__img"${blurBg}><img src="${escapeHtml(asset.src)}"${srcsetAttr} alt="${escapeHtml(it.name)}" loading="lazy" decoding="async" data-fallback-stage="0" onerror="if(this.dataset.fallbackStage==='0'&&'${escapeHtml(asset.originalSrc)}'!=='${escapeHtml(asset.src)}'){this.dataset.fallbackStage='1';this.removeAttribute('srcset');this.src='${escapeHtml(asset.originalSrc)}';return;}this.onerror=null;this.removeAttribute('srcset');this.src='${escapeHtml(resolveResponsiveAsset('', it.name).src)}';"></span>`;
+  return `<span class="hj-pframe__img"${blurBg}><img src="${escapeHtml(asset.src)}"${srcsetAttr} alt="${escapeHtml(it.name)}" loading="lazy" decoding="async" data-fallback-stage="0" data-fallback-src="${escapeHtml(asset.originalSrc !== asset.src ? asset.originalSrc : '')}" data-placeholder-src="${escapeHtml(resolveResponsiveAsset('', it.name).src)}"></span>`;
 }
 
 function renderMobileImgMarkup(it) {
@@ -72,7 +92,7 @@ function renderMobileImgMarkup(it) {
   }
   const asset = resolveResponsiveAsset(it.img, it.name);
   const srcsetAttr = asset.srcset ? ` srcset="${escapeHtml(asset.srcset)}" sizes="44vw"` : '';
-  return `<span class="hj-mframe__img"><img src="${escapeHtml(asset.src)}"${srcsetAttr} alt="${escapeHtml(it.name)}" loading="lazy" decoding="async" data-fallback-stage="0" onerror="if(this.dataset.fallbackStage==='0'&&'${escapeHtml(asset.originalSrc)}'!=='${escapeHtml(asset.src)}'){this.dataset.fallbackStage='1';this.removeAttribute('srcset');this.src='${escapeHtml(asset.originalSrc)}';return;}this.onerror=null;this.removeAttribute('srcset');this.src='${escapeHtml(resolveResponsiveAsset('', it.name).src)}';"></span>`;
+  return `<span class="hj-mframe__img"><img src="${escapeHtml(asset.src)}"${srcsetAttr} alt="${escapeHtml(it.name)}" loading="lazy" decoding="async" data-fallback-stage="0" data-fallback-src="${escapeHtml(asset.originalSrc !== asset.src ? asset.originalSrc : '')}" data-placeholder-src="${escapeHtml(resolveResponsiveAsset('', it.name).src)}"></span>`;
 }
 
 function markPressed(container, activeIdx) {
@@ -114,6 +134,7 @@ function createDualFlatFrames({
       </button>`
       )
       .join('');
+    wireImageFallbacks(st.el);
   }
 
   renderSide('left');
@@ -231,6 +252,7 @@ function createMobileRow({ box, side = 'left', items: initialItems, kindLabel, o
       </button>`
       )
       .join('');
+    wireImageFallbacks(box);
   }
   render(initialItems);
 
