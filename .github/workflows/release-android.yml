@@ -334,3 +334,20 @@ jobs:
               --notes-file "$RUNNER_TEMP/release-notes.md" \
               "${FLAGS[@]}"
           fi
+
+  notify-failure:
+    name: Report failure
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [prepare, build-android, publish-release]
+    if: failure()
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Open or update the ci-failure issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NOTIFY_WEBHOOK_URL: ${{ secrets.NOTIFY_WEBHOOK_URL }}
+        run: bash scripts/ci-notify.sh "${{ github.workflow }}" "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" "${{ github.sha }}"
