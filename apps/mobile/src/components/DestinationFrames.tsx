@@ -215,7 +215,7 @@ export function DestinationFrames({
       : "Lên lịch trình AI";
 
   const frameContent = (
-    <View style={[styles.heroCard, { backgroundColor: tokens.night }, !isHero && styles.pageCard]}>
+    <View testID={`destination-frames-${mode}`} style={[styles.heroCard, { backgroundColor: tokens.night }, !isHero && styles.pageCard]}>
       <Text style={[styles.eyebrow, { color: activeDest.accent || tokens.accentGold }]}>
         {activeDest.region.toUpperCase()}
       </Text>

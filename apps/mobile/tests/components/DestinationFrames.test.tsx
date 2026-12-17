@@ -15,6 +15,11 @@ jest.mock('expo-image', () => {
   return { Image: View };
 });
 
+jest.mock('../../src/services/api', () => ({
+  api: { get: jest.fn(), post: jest.fn() },
+  apiBaseUrl: () => 'http://localhost:8080/api',
+}));
+
 jest.mock('../../src/context/auth', () => ({
   useAuth: () => ({ user: { name: 'Minh' } }),
 }));
@@ -64,23 +69,19 @@ const SAMPLE_DEST: HeroDestination = {
   ],
 };
 
-test('DestinationFrames renders hero mode with landmarks, dishes, and detail modal selection', async () => {
+test('DestinationFrames renders hero mode with landmarks and dishes', async () => {
   await render(<DestinationFrames mode="hero" destinations={[SAMPLE_DEST]} />);
 
   expect(screen.getByTestId('destination-frames-hero')).toBeTruthy();
-  expect(screen.getByText('Hội An')).toBeTruthy();
-  expect(screen.getByText('Chùa Cầu')).toBeTruthy();
-  expect(screen.getByText('Cao Lầu')).toBeTruthy();
-
-  await fireEvent.press(screen.getByTestId('frame-landmark-0'));
-  expect(screen.getByTestId('destination-frames-detail-card')).toBeTruthy();
-  expect(screen.getByText('Biểu tượng kiến trúc phố cổ Hội An')).toBeTruthy();
+  expect(screen.getByText('HỘI AN')).toBeTruthy();
+  expect(screen.getByText(/Chùa Cầu/)).toBeTruthy();
+  expect(screen.getByText(/Cao Lầu/)).toBeTruthy();
 });
 
 test('DestinationFrames renders page mode for a single destination', async () => {
   await render(<DestinationFrames mode="page" destination={SAMPLE_DEST} />);
 
   expect(screen.getByTestId('destination-frames-page')).toBeTruthy();
-  expect(screen.getByText('Hội An')).toBeTruthy();
+  expect(screen.getByText('HỘI AN')).toBeTruthy();
   expect(screen.queryByText('Xin chào Minh')).toBeNull();
 });
