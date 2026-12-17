@@ -24,6 +24,7 @@ import { api, operationKey } from "@/services/api";
 import { operationAttempt } from "@/services/attempt";
 import {
   calculateCtrPercent,
+  evaluateSubscriptionTransition,
   getMonetizationAccents,
   getTierPalette,
 } from "@/services/monetization-helpers";
@@ -93,6 +94,7 @@ export default function SubscriptionsScreen() {
   const chosenPlan = plans?.find((p) => p.code === activePlanCode);
   const chosenPlanPalette = getTierPalette(chosenPlan?.code, mode);
   const chosenPkg = pkgs?.find((p) => p.code === activePackageCode);
+  const planTransition = evaluateSubscriptionTransition(current, chosenPlan);
 
   const displayFont =
     Platform.OS === "web"
@@ -100,7 +102,7 @@ export default function SubscriptionsScreen() {
       : null;
 
   async function handleBuySubscription() {
-    if (!chosenPlan || !confirmed || !cardId || !cvv) return;
+    if (!chosenPlan || !planTransition.canPurchase || !confirmed || !cardId || !cvv) return;
     setNotice("");
     subAttempt.current = operationAttempt(
       subAttempt.current,
@@ -535,9 +537,28 @@ export default function SubscriptionsScreen() {
                   {chosenPlan.name}.
                 </Text>
               </View>
+              {!!planTransition.warningMessage && (
+                <View
+                  style={{
+                    padding: 12,
+                    borderRadius: tokens.radiusMd,
+                    backgroundColor: planTransition.kind === "DOWNGRADE" ? "#fef2f2" : "#fffbeb",
+                  }}
+                >
+                  <Text
+                    style={[
+                      ui.text,
+                      { color: planTransition.kind === "DOWNGRADE" ? "#991b1b" : "#78350f" },
+                    ]}
+                  >
+                    {planTransition.kind === "DOWNGRADE" ? "⛔ " : "ℹ️ "}
+                    {planTransition.warningMessage}
+                  </Text>
+                </View>
+              )}
               <Pressable
                 accessibilityRole="button"
-                disabled={action.busy || !confirmed || !cardId || !cvv.trim()}
+                disabled={action.busy || !planTransition.canPurchase || !confirmed || !cardId || !cvv.trim()}
                 onPress={() => action.run(handleBuySubscription)}
                 style={[
                   styles.primaryTierButton,
@@ -545,7 +566,7 @@ export default function SubscriptionsScreen() {
                     backgroundColor: chosenPlanPalette.ctaBg,
                     borderRadius: tokens.radiusMd,
                   },
-                  (action.busy || !confirmed || !cardId || !cvv.trim()) && { opacity: 0.45 },
+                  (action.busy || !planTransition.canPurchase || !confirmed || !cardId || !cvv.trim()) && { opacity: 0.45 },
                 ]}
               >
                 <Text style={[styles.primaryTierButtonText, { color: chosenPlanPalette.ctaText }]}>
@@ -570,7 +591,10 @@ export default function SubscriptionsScreen() {
               </Text>
               <Action
                 title="Chuyển sang chọn gói nâng cấp →"
-                onPress={() => setTab("plans")}
+                onPress={() => {
+                  action.clearError();
+                  setTab("plans");
+                }}
               />
             </Card>
           ) : (

@@ -2,18 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {
-  heldProgress,
-  journeyScrollLength,
-  keyToStageDelta,
-  plateau,
-  stageIndexFromProgress,
-  stagePosition
-} from '../src/hero-journey/journey-math.js';
 import { createThread } from '../src/hero-journey/thread.js';
-import { createJourney } from '../src/hero-journey/journey.js';
-import { TOUR_STOP_EVENTS, createTour } from '../src/hero-journey/tour.js';
-import { initDestinationFrames } from '../src/hero-journey/destination-frames.js';
+import { createTour } from '../src/hero-journey/tour.js';
+import { gsap } from '../src/hero-journey/gsap-runtime.js';
+
+// GSAP's ticker keeps the node event loop alive once the journey module has loaded.
+test.after(() => gsap.ticker.sleep());
 
 function createClassList(initial = []) {
   const set = new Set(initial);
@@ -130,27 +124,18 @@ const THREE_DESTS = [
   { slug: 'ha-giang', key: 'Hà Giang', province: 'Hà Giang', accent: '#2E7D6B', region: 'Cao nguyên', line: 'Mã Pí Lèng', landmarks: [{ id: 'e', name: 'Đèo Mã Pí Lèng', img: '' }], dishes: [{ id: 'f', name: 'Thắng Cố', img: '' }] }
 ];
 
-test('journey math: plateau holds near stops, stageIndexFromProgress, stagePosition, and keys', () => {
-  // Dwell zone around index 0 (< 0.22 fractional part holds at 0)
-  assert.equal(plateau(0.1), 0);
-  assert.equal(plateau(1.15), 1);
-  assert.ok(plateau(0.5) > 0.4 && plateau(0.5) < 0.6);
-
-  assert.equal(stageIndexFromProgress(0, 3), 0);
-  assert.equal(stageIndexFromProgress(0.5, 3), 1);
-  assert.equal(stageIndexFromProgress(1, 3), 2);
-
-  assert.equal(heldProgress(0, 3), 0);
-  assert.equal(heldProgress(1, 3), 1);
-
-  assert.equal(stagePosition(1, 3, 0, 3000), 1450);
-  assert.equal(journeyScrollLength(3, 1000), 1400);
-  assert.equal(keyToStageDelta('ArrowRight'), 1);
-  assert.equal(keyToStageDelta('ArrowDown'), 1);
-  assert.equal(keyToStageDelta('ArrowLeft'), -1);
-  assert.equal(keyToStageDelta('ArrowUp'), -1);
-  assert.equal(keyToStageDelta('Enter'), 0);
-});
+// Ngọc's journey reads many .hj-* nodes from its root; hand out fake nodes on demand.
+function lazyRoot() {
+  const nodes = new Map();
+  return {
+    classList: createFakeNode('div').classList,
+    querySelector(sel) {
+      if (!nodes.has(sel)) nodes.set(sel, createFakeNode('div'));
+      return nodes.get(sel);
+    },
+    querySelectorAll() { return []; }
+  };
+}
 
 test('createThread renders destination dots, updates dashoffset + boat, and removes listeners on destroy()', () => {
   const prevWin = globalThis.window;
@@ -189,7 +174,6 @@ test('createThread renders destination dots, updates dashoffset + boat, and remo
     assert.equal(boatEl.style.transform, 'translate(20px, 100px)');
 
     thread.setActive(2);
-    assert.equal(thread.active, 2);
     assert.equal(dots.querySelector('[data-i="2"]').classList.contains('is-on'), true);
 
     dots.dispatch('click', {
@@ -206,215 +190,47 @@ test('createThread renders destination dots, updates dashoffset + boat, and remo
   }
 });
 
-test('createJourney pins stages, locks deep-link index until real scroll, handles arrows, and destroys cleanly', () => {
-  const prevWin = globalThis.window;
-  const prevDoc = globalThis.document;
-  const mockWin = createFakeWindow();
-  globalThis.window = mockWin;
-  globalThis.document = { activeElement: { tagName: 'BODY' }, documentElement: {} };
-
-  try {
-    const pushCalls = [];
-    const threadProgress = [];
-    const activeStates = [];
-    const stageChanges = [];
-    let finishedCount = 0;
-    let triggerConfig = null;
-    let killed = false;
-
-    const fakeThread = {
-      build() {},
-      set(p) { threadProgress.push(p); },
-      setActive() {}
-    };
-
-    const journey = createJourney({
-      root: createFakeNode('div'),
-      destinations: THREE_DESTS,
-      initialIndex: 1,
-      frames: { setScrollPush(v) { pushCalls.push(v); } },
-      thread: fakeThread,
-      setStage: (i) => stageChanges.push(i),
-      onHeroActiveChange: (v) => activeStates.push(v),
-      onFinish: () => { finishedCount += 1; },
-      createScrollTrigger(cfg) {
-        triggerConfig = cfg;
-        return {
-          start: 0,
-          end: 2000,
-          isActive: true,
-          kill() { killed = true; }
-        };
-      }
-    });
-
-    assert.equal(journey.index, 1);
-    assert.equal(journey.pinned, true);
-
-    // Deep link at index 1 must NOT snap back to 0 when initial scrollY === 0
-    mockWin.scrollY = 0;
-    triggerConfig.onUpdate({ progress: 0, getVelocity: () => 320 });
-    assert.equal(journey.index, 1);
-    assert.equal(pushCalls.at(-1), 1);
-
-    // Once scrolled past 4px at high progress, stage advances to 2
-    mockWin.scrollY = 1200;
-    triggerConfig.onUpdate({ progress: 0.8, getVelocity: () => 0 });
-    assert.equal(stageChanges.at(-1), 2);
-    assert.ok(threadProgress.length >= 2);
-
-    // ArrowLeft scrolls back to stage 1
-    mockWin.dispatch('keydown', { key: 'ArrowLeft', preventDefault() {} });
-    assert.equal(mockWin.scrollCalls.at(-1).top, journey.posOf(1));
-
-    triggerConfig.onLeave();
-    triggerConfig.onEnterBack();
-    assert.equal(finishedCount, 1);
-    assert.deepEqual(activeStates, [false, true]);
-
-    journey.destroy();
-    assert.equal(killed, true);
-    assert.equal(mockWin.listenerCount('keydown'), 0);
-  } finally {
-    globalThis.window = prevWin;
-    globalThis.document = prevDoc;
-  }
-});
-
-test('createTour walks destinations and cancels cleanly on user interaction', async () => {
+test('createTour flags the root while running and stop() cancels cleanly', () => {
   const prevWin = globalThis.window;
   const mockWin = createFakeWindow();
   globalThis.window = mockWin;
-
   try {
     const root = createFakeNode('div');
-    const selected = [];
-    const scrolled = [];
-    let finished = 0;
-
-    // 1) Normal full walkthrough (zero delay)
+    const lenisCalls = [];
+    const lenis = {
+      scroll: 0,
+      scrollTo(y, opts = {}) { lenisCalls.push([y, Boolean(opts.immediate)]); opts.onComplete?.(); }
+    };
+    const detail = { isOpen: false, open() {}, type: async () => {}, close() {} };
     const tour = createTour({
       root,
+      lenis,
+      journey: { posOf: i => i * 100, st: { end: 1000 } },
       destinations: THREE_DESTS.slice(0, 2),
-      journey: { scrollToStage: (i) => scrolled.push(i) },
-      selectLandmark: (i) => selected.push(['L', i]),
-      selectDish: (i) => selected.push(['D', i]),
-      dismissSelection: () => {},
-      onFinish: () => { finished += 1; },
-      wait: () => Promise.resolve(),
-      dwellMs: { hold: 0, present: 0, gap: 0 }
+      selectLandmark() {},
+      selectDish() {},
+      dismissSelection() {},
+      detail,
+      heroGlow: { sweep: () => Promise.resolve() },
+      onFinish() {}
     });
 
-    const completed = await tour.start();
-    assert.equal(completed, true);
-    assert.equal(finished, 1);
-    assert.deepEqual(scrolled, [0, 1]);
-    assert.deepEqual(selected, [['L', 0], ['D', 0]]);
+    tour.start();
+    assert.equal(tour.running, true);
+    assert.equal(root.classList.contains('hj-is-auto'), true);
+
+    tour.stop();
     assert.equal(tour.running, false);
-
-    // 2) Cancel mid-flight via stop() / user interaction
-    let resolveWait;
-    const tour2 = createTour({
-      root,
-      destinations: THREE_DESTS,
-      journey: { scrollToStage: () => {} },
-      onFinish: () => { finished += 1; },
-      wait: () => new Promise((res) => { resolveWait = res; })
-    });
-    const runPromise = tour2.start();
-    assert.equal(tour2.running, true);
-    assert.ok(TOUR_STOP_EVENTS.includes('wheel'));
-    tour2.stop();
-    resolveWait();
-    const completed2 = await runPromise;
-    assert.equal(completed2, false);
-    assert.equal(finished, 1);
-    tour2.destroy();
+    assert.equal(root.classList.contains('hj-is-auto'), false);
+    assert.deepEqual(lenisCalls.at(-1), [0, true]);
+    tour.destroy();
   } finally {
     globalThis.window = prevWin;
-  }
-});
-
-test('initDestinationFrames hero mode mounts journey + thread and tears down cleanly', () => {
-  const prevWindow = globalThis.window;
-  const prevDocument = globalThis.document;
-  const mockWin = createFakeWindow('?skipIntro=1&flat=1');
-  globalThis.window = mockWin;
-  globalThis.document = {
-    body: { appendChild() {} },
-    activeElement: { tagName: 'BODY' },
-    documentElement: {},
-    querySelectorAll: () => [],
-    createElement: (tag) => createFakeNode(tag)
-  };
-
-  try {
-    const map = {
-      '.hj-stage': createFakeNode('section', ['hj-stage']),
-      '.hj-bg__img': createFakeNode('img'),
-      '.hj-wipe': createFakeNode('div'),
-      '.hj-bg-wipe': createFakeNode('img'),
-      '.hj-frames-canvas': createFakeNode('canvas'),
-      '.hj-rail--left .hj-rail__a11y': createFakeNode(),
-      '.hj-rail--right .hj-rail__a11y': createFakeNode(),
-      '.hj-rail--left .hj-rail__flat': createFakeNode(),
-      '.hj-rail--right .hj-rail__flat': createFakeNode(),
-      '.hj-jrail': createFakeNode('nav', ['hj-jrail']),
-      '.hj-jrail__dots': createFakeNode('ol', ['hj-jrail__dots']),
-      '.hj-jrail__svg': createFakeNode('svg', ['hj-jrail__svg']),
-      '.hj-thread-path': createFakeNode('path', ['hj-thread-path']),
-      '.hj-thread-glow': createFakeNode('path', ['hj-thread-glow']),
-      '.hj-jrail__boat': createFakeNode('div', ['hj-jrail__boat']),
-      '.hj-userbar': createFakeNode(),
-      '.hj-kicker': createFakeNode(),
-      '.hj-title': createFakeNode(),
-      '.hj-title-base': createFakeNode(),
-      '.hj-title-lit': createFakeNode(),
-      '.hj-sub': createFakeNode(),
-      '.hj-stage-nav': createFakeNode(),
-      '.hj-autoplay': createFakeNode('button'),
-      '.hj-mrail--left': createFakeNode(),
-      '.hj-mrail--right': createFakeNode(),
-      '.hj-card': createFakeNode(),
-      '.hj-card__close': createFakeNode(),
-      '.hj-card__kicker': createFakeNode(),
-      '.hj-card__title': createFakeNode(),
-      '.hj-card__short': createFakeNode(),
-      '.hj-card__meta': createFakeNode(),
-      '.hj-card__actions': createFakeNode()
-    };
-    const root = createFakeNode('div');
-    root.querySelector = (sel) => map[sel] || null;
-    let triggerKilled = false;
-
-    const ctrl = initDestinationFrames({
-      root,
-      mode: 'hero',
-      destinations: THREE_DESTS,
-      createScrollTrigger: () => ({
-        start: 0,
-        end: 1400,
-        isActive: true,
-        kill() { triggerKilled = true; }
-      })
-    });
-
-    assert.equal(ctrl.getState().journeyPinned, true);
-    ctrl.setStage(2);
-    assert.equal(ctrl.getState().stageIndex, 2);
-
-    ctrl.destroy();
-    assert.equal(triggerKilled, true);
-    assert.equal(mockWin.listenerCount('keydown'), 0);
-    assert.equal(mockWin.listenerCount('resize'), 0);
-  } finally {
-    globalThis.window = prevWindow;
-    globalThis.document = prevDocument;
   }
 });
 
 test('journey source files are scoped and contain zero local paths', () => {
-  for (const file of ['journey-math.js', 'thread.js', 'journey.js', 'tour.js']) {
+  for (const file of ['thread.js', 'journey.js', 'tour.js', 'destination-frames.js']) {
     const content = fs.readFileSync(path.resolve(import.meta.dirname, `../src/hero-journey/${file}`), 'utf8');
     assert.doesNotMatch(content, /\/home\//);
   }

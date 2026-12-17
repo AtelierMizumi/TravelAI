@@ -26,6 +26,7 @@ function escapeHtml(value) {
 
 export function createDetail({
   el,
+  inertTargets = [],
   getUserState = () => ({}),
   onOpen = () => {},
   onClose = () => {},
@@ -134,9 +135,19 @@ export function createDetail({
     `;
   }
 
-  function open(item, kind = 'landmark', dest) {
+  let returnFocus = null;
+  function setBackgroundInert(on) {
+    inertTargets.forEach(t => {
+      t.inert = on;
+      if (on) t.setAttribute('aria-hidden', 'true');
+      else t.removeAttribute('aria-hidden');
+    });
+  }
+
+  function open(item, kind = 'landmark', dest, triggerEl = null) {
     if (!item || !dest) return;
     cur = { item, kind, dest };
+    returnFocus = triggerEl || (typeof document !== 'undefined' ? document.activeElement : null);
     const isDish = kind === 'dish';
 
     $('.hj-dt-eyebrow').textContent = item.isSponsored
@@ -175,6 +186,7 @@ export function createDetail({
 
     el.classList.add('is-on');
     el.setAttribute('aria-hidden', 'false');
+    setBackgroundInert(true);
     onOpen();
 
     if (!el.closest('.hj-root')?.classList.contains('hj-is-auto')) {
@@ -187,6 +199,10 @@ export function createDetail({
     typing++;
     el.classList.remove('is-on');
     el.setAttribute('aria-hidden', 'true');
+    setBackgroundInert(false);
+    const back = returnFocus;
+    returnFocus = null;
+    back?.focus?.({ preventScroll: true });
     onClose();
   }
 

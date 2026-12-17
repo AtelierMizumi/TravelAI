@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import * as Speech from "expo-speech";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import {
   Card,
@@ -57,19 +57,36 @@ export function VipConcierge({ defaultProvince = "Đà Nẵng" }: { defaultProvi
   const setProvince = (value: string) => setProvinceState({ base: defaultProvince, value });
   const [days, setDays] = useState(3);
   const [style, setStyle] = useState("LUXURY");
-  const [plan, setPlan] = useState<VipItineraryResponse | null>(null);
-  const [activeDayIndex, setActiveDayIndex] = useState(0);
+  // Plan is scoped to the province it was generated for; a province change hides it.
+  const [planState, setPlanState] = useState<{
+    base: string;
+    plan: VipItineraryResponse;
+    dayIndex: number;
+  } | null>(null);
+  const plan = planState && planState.base === defaultProvince ? planState.plan : null;
+  const activeDayIndex = planState && planState.base === defaultProvince ? planState.dayIndex : 0;
+  const setPlan = (next: VipItineraryResponse | null) =>
+    setPlanState(next ? { base: defaultProvince, plan: next, dayIndex: 0 } : null);
+  const setActiveDayIndex = (update: number | ((prev: number) => number)) =>
+    setPlanState((prev) => {
+      if (!prev || prev.base !== defaultProvince) return prev;
+      const next = typeof update === "function" ? update(prev.dayIndex) : update;
+      return { ...prev, dayIndex: next };
+    });
+  const [errorScope, setErrorScope] = useState<string>(defaultProvince);
+  const mountedRef = useRef(true);
   const displayFont =
     Platform.OS === "web"
       ? ({ fontFamily: "var(--font-display)" } as unknown as object)
       : null;
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
       void Speech.stop();
-    },
-    [],
-  );
+    };
+  }, []);
 
   if (!membership.isPremium) {
     const freeHero = getTierPalette("FREE", mode);
@@ -300,12 +317,13 @@ export function VipConcierge({ defaultProvince = "Đà Nẵng" }: { defaultProvi
           })}
         </View>
 
-        <ErrorText message={action.error} />
+        <ErrorText message={errorScope === defaultProvince ? action.error : ""} />
         <Pressable
           accessibilityRole="button"
           disabled={action.busy || !province.trim()}
           onPress={() =>
             action.run(async () => {
+              setErrorScope(defaultProvince);
               const res = await api<VipItineraryResponse>("/monetization/vip/itinerary", {
                 method: "POST",
                 body: { province: province.trim(), days, style },
@@ -365,15 +383,24 @@ export function VipConcierge({ defaultProvince = "Đà Nẵng" }: { defaultProvi
               <Pressable
                 accessibilityRole="button"
                 onPress={() => {
-                  void Speech.stop().then(() =>
-                    Speech.speak(plan.conciergeSummary, { language: "vi-VN" }),
-                  );
+                  void Speech.stop().then(() => {
+                    if (mountedRef.current) {
+                      Speech.speak(plan.conciergeSummary, { language: "vi-VN" });
+                    }
+                  });
                 }}
                 style={[styles.voiceBtn, { backgroundColor: palette.heroCtaBg }]}
               >
                 <Text style={[styles.voiceBtnText, { color: palette.heroCtaText }]}>
                   🔊 Nghe thuyết minh VIP
                 </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void Speech.stop()}
+                style={[styles.voiceBtn, { backgroundColor: palette.heroSubBg, borderColor: palette.heroBorder }]}
+              >
+                <Text style={[styles.voiceBtnText, { color: palette.heroTitle }]}>⏹ Dừng đọc</Text>
               </Pressable>
             </View>
 

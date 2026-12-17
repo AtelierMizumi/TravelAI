@@ -596,6 +596,7 @@ export function initDestinationFrames({
   }
   const detail = createDetail({
     el: detailEl,
+    inertTargets: Array.from(root.children),
     getUserState: () => currentUserState,
     onOpen: () => {
       lockPageScroll(true);

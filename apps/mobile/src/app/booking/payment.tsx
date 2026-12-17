@@ -320,7 +320,7 @@ export default function Payment() {
                   label={
                     data.originalItinerary &&
                     data.quote.fee === 0 &&
-                    data.quote.memberTier === "VIP"
+                    data.quote.rescheduleFeeWaived
                       ? "Phí đổi lịch 20% giá ban đầu (Miễn phí lần đầu cho VIP)"
                       : "Phí đổi lịch 20% giá ban đầu"
                   }

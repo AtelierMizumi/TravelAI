@@ -487,7 +487,10 @@ export function useAction() {
       setBusy(false);
     }
   }
-  return { busy, error, run };
+  function clearError() {
+    setError("");
+  }
+  return { busy, error, run, clearError };
 }
 
 export function money(value: number) {

@@ -62,7 +62,10 @@ export function resolveResponsiveAsset(url, fallbackLabel = 'Đang cập nhật 
   return {
     src: w1280,
     originalSrc: clean,
-    srcset: `${w640} 640w, ${w1280} 1280w, ${w1920} 1920w`,
+    // Landmark cards render at most ~60vw, so the 1920w variant would never be picked: omit it.
+    srcset: clean.includes('/landmarks/')
+      ? `${w640} 640w, ${w1280} 1280w`
+      : `${w640} 640w, ${w1280} 1280w, ${w1920} 1920w`,
     sizes: '(max-width: 767px) 100vw, 60vw',
     blurSrc,
     webglSrc: w1280,

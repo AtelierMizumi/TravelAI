@@ -14,9 +14,9 @@ export const TRIP = {
     {
       slug: 'hoi-an',
       tourQuery: 'Hội An',
-      province: 'Quảng Nam',
+      province: 'Đà Nẵng',
       key: 'Hội An',
-      region: 'Quảng Nam · Di sản Thế giới UNESCO',
+      region: 'Đà Nẵng · Di sản Thế giới UNESCO',
       bg: '/images/hero-journey/HoiAn/mainHoiAn.jpg',
       line: 'Hoàng hôn nhuộm vàng mái ngói âm dương, thuyền đèn lồng trôi chậm trên dòng sông Hoài.',
       ink: '#FFF6E6',
