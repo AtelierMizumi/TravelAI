@@ -1,0 +1,79 @@
+{
+  "id": "hoi-an",
+  "name": "Phố cổ Hội An",
+  "location": "Quảng Nam, Việt Nam",
+  "description": "Đô thị cổ di sản UNESCO với kiến trúc nhà gỗ tường vàng, đèn lồng truyền thống và Chùa Cầu Nhật Bản.",
+  "splatUrl": null,
+  "meshUrl": null,
+  "collisionUrl": null,
+  "panoramaUrl": "/images/journey/01-hoi-an.jpg",
+  "depthMapUrl": "/images/journey/01-hoi-an-depth.png",
+  "thumbnailUrl": "/images/journey/01-hoi-an.jpg",
+  "cameraStartPosition": [-0.2, -0.03, 0.34],
+  "cameraStartRotation": [-0.015, 0.09, 0],
+  "walkableBounds": {
+    "min": [-0.85, -0.35, -1.05],
+    "max": [0.85, 0.45, 0.65]
+  },
+  "observationPoints": [
+    {
+      "id": "hoi-an-corner",
+      "name": "Ngã tư nhà cổ Hội An",
+      "lat": 15.8774,
+      "lng": 108.3261,
+      "panoramaUrl": "/images/journey/01-hoi-an.jpg",
+      "depthMapUrl": "/images/journey/01-hoi-an-depth.png"
+    },
+    {
+      "id": "hoi-an-street",
+      "name": "Dãy nhà di sản tường vàng",
+      "lat": 15.8779,
+      "lng": 108.3272,
+      "panoramaUrl": "/images/journey/01b-hoi-an-street.jpg",
+      "depthMapUrl": "/images/journey/01b-hoi-an-street-depth.png"
+    },
+    {
+      "id": "hoi-an-alley",
+      "name": "Góc phố thương cảng cổ",
+      "lat": 15.8785,
+      "lng": 108.3284,
+      "panoramaUrl": "/images/journey/01c-hoi-an-alley.jpg",
+      "depthMapUrl": "/images/journey/01c-hoi-an-alley-depth.png"
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "hoi-an-yellow-house",
+      "stopId": "hoi-an-corner",
+      "name": "Kiến trúc Nhà cổ Tường Vàng",
+      "shortDescription": "Nhà gỗ 2 tầng đặc trưng Hội An thế kỷ XVII–XIX với mái ngói âm dương và tường vôi vàng.",
+      "culturalNote": "Kiến trúc giao thoa Việt – Hoa – Nhật, thích nghi với khí hậu nhiệt đới ven sông Thu Bồn.",
+      "imageUrl": "/images/journey/01-hoi-an.jpg",
+      "worldPosition": [0.45, 0.2, -3.9],
+      "targetRoute": "/explore"
+    },
+    {
+      "id": "hoi-an-lantern-street",
+      "stopId": "hoi-an-corner",
+      "name": "Phố Đèn Lồng Hội An",
+      "shortDescription": "Dãy đèn lồng lụa thủ công treo dọc các tuyến phố đi bộ Trần Phú và Nguyễn Thái Học.",
+      "culturalNote": "Nghề làm đèn lồng Hội An tồn tại hơn 400 năm, biểu tượng của đêm rằm phố cổ.",
+      "imageUrl": "/images/journey/01b-hoi-an-street.jpg",
+      "worldPosition": [1.85, 0.35, -3.5],
+      "targetRoute": "/explore"
+    },
+    {
+      "id": "hoi-an-chua-cau",
+      "stopId": "hoi-an-street",
+      "name": "Chùa Cầu (Cầu Nhật Bản)",
+      "shortDescription": "Biểu tượng di sản Hội An do thương nhân Nhật Bản xây dựng đầu thế kỷ XVII.",
+      "culturalNote": "Cầu gỗ có mái che nối liền khu phố cổ bên dòng nhánh sông Hoài.",
+      "imageUrl": "/images/landmarks/chua_cau_hoi_an.jpg",
+      "worldPosition": [-0.6, 0.1, -3.95],
+      "targetRoute": "/explore"
+    }
+  ],
+  "assetStatus": "pending_splat_and_mesh",
+  "assetLicense": "CC BY-SA 4.0",
+  "sourceAttribution": "Wikimedia Commons (Hội An Ancient Town 2020-01 CN-05, CN-10, CN-11)"
+}

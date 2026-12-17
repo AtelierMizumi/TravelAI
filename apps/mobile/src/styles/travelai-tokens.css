@@ -1,0 +1,191 @@
+/* =====================================================================
+   TRAVELAI SHARED DESIGN TOKENS — Warm Hoi An Heritage Palette (Light & Dark)
+   Single source of truth for Hero, Pages, Navbar, Cards, Buttons, Drawers,
+   Modals, Inputs, Badges, Three.js & Footer.
+   Light = Cream & Terracotta (/explore). Dark = Deep Teal-Brown & Warm Cream.
+   ===================================================================== */
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,400;1,500&family=Lora:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Be+Vietnam+Pro:wght@300;400;500;600;700&display=swap');
+
+:root,
+[data-theme="light"] {
+  /* Core design system tokens */
+  --bg: #FBF7EF;
+  --surface: #FFFDF8;
+  --surface-alt: #F3EAD9;
+  --border: #E5D9C3;
+  --ink: #1E2528;
+  --ink-muted: #62564A;
+  --accent: #B55028;
+  --accent-hover: #9E421E;
+  --accent-soft: rgba(181, 80, 40, 0.12);
+  --on-accent: #FFFDF8;
+  --success: #1E6B45;
+  --warning: #8F530B;
+  --danger: #B42B2B;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --shadow-sm: 0 2px 10px rgba(23, 20, 18, 0.05);
+  --shadow-md: 0 10px 28px rgba(23, 20, 18, 0.1);
+  --font-display: 'Lora', 'Cormorant Garamond', Georgia, serif;
+  --font-body: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+
+  /* Compatibility & structural aliases */
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-alt: var(--surface-alt);
+  --color-ink: var(--ink);
+  --color-ink-on-photo: #FFF6E6;
+  --color-muted: var(--ink-muted);
+  --color-accent: var(--accent);
+  --color-accent-gold: #F2B863;
+  --color-border: var(--border);
+  --color-night: #171412;
+  --radius: var(--radius-lg);
+  --radius-btn: var(--radius-md);
+
+  /* Hero atmospheric scrim & light warmth */
+  --scrim-photo: linear-gradient(180deg, rgba(24, 16, 10, 0.44) 0%, rgba(28, 18, 10, 0.16) 40%, rgba(24, 16, 10, 0.72) 100%);
+  --hero-bg-tint: linear-gradient(180deg, rgba(242, 184, 99, 0.16) 0%, rgba(181, 80, 40, 0.14) 55%, rgba(251, 247, 239, 0.28) 100%);
+  --hero-bg-brightness: 1;
+  --hero-scrim-detail: rgba(24, 18, 13, 0.56);
+
+  /* Intro veil */
+  --hero-intro-bg: #1B1511;
+  --hero-intro-ink: #FFF6E6;
+  --hero-intro-accent: #F2B863;
+
+  /* Frames (Three.js + Flat DOM + Mobile) */
+  --hero-frame-bg: var(--surface);
+  --hero-frame-ink: #2A211B;
+  --hero-frame-border: rgba(180, 152, 112, 0.42);
+  --hero-frame-photo-bg: var(--surface-alt);
+  --hero-frame-pin: #C99B53;
+  --hero-frame-shadow: rgba(20, 14, 10, 0.42);
+  --hero-ambient-light: #FFF4DF;
+  --hero-key-light: #FFDFB0;
+
+  /* Typography glow & caption contrast over hero */
+  --hero-title-lit-top: #FFFFF6;
+  --hero-title-lit-mid: #FFE099;
+  --hero-title-lit-bot: #EE9B3E;
+  --hero-line-ink: rgba(255, 246, 230, 0.94);
+  --hero-hint-ink: rgba(255, 246, 230, 0.78);
+  --hero-rail-tag-ink: rgba(255, 246, 230, 0.86);
+  --hero-pip-bg: rgba(24, 16, 10, 0.55);
+
+  /* Floating description card & postcard */
+  --hero-icard-bg: rgba(255, 253, 248, 0.96);
+  --hero-icard-ink: var(--ink);
+  --hero-icard-muted: var(--ink-muted);
+  --hero-icard-border: var(--accent);
+  --hero-icard-divider: rgba(180, 152, 112, 0.34);
+  --hero-postcard-bg: var(--surface);
+  --hero-postcard-ink: #3A2A1E;
+  --hero-postcard-muted: var(--ink-muted);
+
+  /* Orbs & Petals & Sponsored Badges */
+  --hero-orb-core: #FFE49E;
+  --hero-orb-edge: rgba(232, 126, 52, 0.48);
+  --hero-petal-1: #FFE6A3;
+  --hero-petal-2: #D96B43;
+  --hero-petal-3: #FFF4DC;
+  --hero-petal-4: #D85A76;
+  --hero-sponsored-bg: #FEF3C7;
+  --hero-sponsored-border: #D97706;
+  --hero-sponsored-ink: #8F530B;
+  --hero-quota-bg: #FEF3C7;
+  --hero-quota-border: #D97706;
+  --hero-quota-ink: #78350F;
+  --hero-promo-ink: var(--success);
+}
+
+[data-theme="dark"] {
+  /* Core design system tokens — deep teal-brown + warm cream + brighter terracotta */
+  --bg: #121817;
+  --surface: #1A2220;
+  --surface-alt: #222C29;
+  --border: #34423E;
+  --ink: #FBF4E6;
+  --ink-muted: #C5B8A5;
+  --accent: #E07B4E;
+  --accent-hover: #EC8D64;
+  --accent-soft: rgba(224, 123, 78, 0.18);
+  --on-accent: #17120E;
+  --success: #5CD194;
+  --warning: #F4BD58;
+  --danger: #F27B72;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.44);
+
+  /* Compatibility & structural aliases */
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-alt: var(--surface-alt);
+  --color-ink: var(--ink);
+  --color-ink-on-photo: #FBF4E6;
+  --color-muted: var(--ink-muted);
+  --color-accent: var(--accent);
+  --color-accent-gold: #F4BD58;
+  --color-border: var(--border);
+  --color-night: #0A0E0D;
+
+  --scrim-photo: linear-gradient(180deg, rgba(10, 15, 14, 0.72) 0%, rgba(12, 18, 17, 0.42) 40%, rgba(18, 24, 23, 0.9) 100%);
+  --hero-bg-tint: linear-gradient(180deg, rgba(16, 26, 24, 0.46) 0%, rgba(34, 24, 16, 0.34) 55%, rgba(18, 24, 23, 0.68) 100%);
+  --hero-bg-brightness: 0.82;
+  --hero-scrim-detail: rgba(6, 10, 9, 0.8);
+
+  --hero-intro-bg: #0D1211;
+  --hero-intro-ink: #FBF4E6;
+  --hero-intro-accent: #F4BD58;
+
+  --hero-frame-bg: var(--surface-alt);
+  --hero-frame-ink: var(--ink);
+  --hero-frame-border: rgba(244, 189, 88, 0.4);
+  --hero-frame-photo-bg: var(--surface);
+  --hero-frame-pin: #F4BD58;
+  --hero-frame-shadow: rgba(0, 0, 0, 0.65);
+  --hero-ambient-light: #CFDAD4;
+  --hero-key-light: #FFD493;
+
+  --hero-title-lit-top: #FFFDF2;
+  --hero-title-lit-mid: #F4BD58;
+  --hero-title-lit-bot: #E07B4E;
+  --hero-line-ink: rgba(251, 244, 230, 0.92);
+  --hero-hint-ink: rgba(251, 244, 230, 0.74);
+  --hero-rail-tag-ink: rgba(244, 189, 88, 0.9);
+  --hero-pip-bg: rgba(10, 14, 13, 0.82);
+
+  --hero-icard-bg: rgba(26, 34, 32, 0.96);
+  --hero-icard-ink: var(--ink);
+  --hero-icard-muted: var(--ink-muted);
+  --hero-icard-border: var(--accent);
+  --hero-icard-divider: rgba(251, 244, 230, 0.16);
+  --hero-postcard-bg: var(--surface-alt);
+  --hero-postcard-ink: var(--ink);
+  --hero-postcard-muted: var(--ink-muted);
+
+  --hero-orb-core: #F4BD58;
+  --hero-orb-edge: rgba(224, 123, 78, 0.35);
+  --hero-petal-1: #F4BD58;
+  --hero-petal-2: #E07B4E;
+  --hero-petal-3: #FDE68A;
+  --hero-petal-4: #E8799B;
+  --hero-sponsored-bg: #2D2315;
+  --hero-sponsored-border: #D99B38;
+  --hero-sponsored-ink: #FDE68A;
+  --hero-quota-bg: rgba(244, 189, 88, 0.16);
+  --hero-quota-border: rgba(244, 189, 88, 0.45);
+  --hero-quota-ink: #FEF3C7;
+  --hero-promo-ink: var(--success);
+}
+
+html, body {
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  transition: background-color 260ms ease, color 260ms ease;
+}

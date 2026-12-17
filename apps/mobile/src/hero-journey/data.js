@@ -14,7 +14,7 @@ export const TRIP = {
     {
       slug: 'hoi-an',
       tourQuery: 'Hội An',
-      province: 'Đà Nẵng',
+      province: 'Quảng Nam',
       key: 'Hội An',
       region: 'Quảng Nam · Di sản Thế giới UNESCO',
       bg: '/images/hero-journey/HoiAn/mainHoiAn.jpg',

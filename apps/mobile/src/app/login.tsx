@@ -1,11 +1,19 @@
-import { landmarkImage } from "@/services/landmark-media";
 import { HydrationSafeIonicon as Ionicons } from "@/components/hydration-safe-icon";
+import { Action, ErrorText, Field } from "@/components/ui";
+import { useAuth } from "@/context/auth";
+import { useTheme } from "@/context/theme";
+import { useHydrated } from "@/hooks/use-hydrated";
+import { useResource } from "@/hooks/use-resource";
+import { api, ApiError } from "@/services/api";
+import { landmarkImage } from "@/services/landmark-media";
+import type { Place } from "@/services/types";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -18,16 +26,12 @@ import Animated, {
   FadeInUp,
   useReducedMotion,
 } from "react-native-reanimated";
-import { Action, ErrorText, Field } from "@/components/ui";
-import { useAuth } from "@/context/auth";
-import { useHydrated } from "@/hooks/use-hydrated";
-import { useResource } from "@/hooks/use-resource";
-import { api, ApiError } from "@/services/api";
-import type { Place } from "@/services/types";
 
 type Mode = "login" | "register" | "forgot" | "verify" | "reset";
+
 export default function Login() {
   const auth = useAuth();
+  const { tokens } = useTheme();
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -44,6 +48,11 @@ export default function Login() {
   const reduced = useReducedMotion();
   const places = useResource<Place[]>("/places");
   const cover = places.data?.find((place) => !!place.imageUrl);
+  const displayFont =
+    Platform.OS === "web"
+      ? ({ fontFamily: "var(--font-display)" } as unknown as object)
+      : null;
+
   const heading =
     mode === "login"
       ? "Chào mừng quay trở lại"
@@ -64,6 +73,7 @@ export default function Login() {
           : mode === "verify"
             ? "Nhập mã gồm 6 chữ số được gửi đến email đã đăng ký."
             : "Mã đã được xác nhận. Hãy nhập mật khẩu mới cho tài khoản của bạn.";
+
   function changeMode(next: Mode) {
     setMode(next);
     setError("");
@@ -73,6 +83,7 @@ export default function Login() {
     setCode("");
     setTicket("");
   }
+
   async function run(work: () => Promise<void>) {
     if (running.current) return;
     running.current = true;
@@ -93,29 +104,39 @@ export default function Login() {
       setBusy(false);
     }
   }
+
   return (
     <ScrollView
-      style={styles.page}
+      style={[styles.page, { backgroundColor: tokens.bg }]}
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={styles.outer}
     >
       <View style={[styles.layout, compact && styles.layoutCompact]}>
         <Animated.View
-          entering={reduced ? undefined : FadeInUp.duration(550)}
-          style={styles.formSide}
+          entering={reduced ? undefined : FadeInUp.duration(500)}
+          style={[styles.formSide, compact && styles.formSideCompact]}
         >
           <View style={styles.form}>
             <View style={styles.brand}>
-              <View style={styles.logo}>
-                <Ionicons name="compass" color="#fff" size={22} />
+              <View style={[styles.logo, { backgroundColor: tokens.accent, borderRadius: tokens.radiusMd }]}>
+                <Ionicons name="compass" color={tokens.onAccent} size={21} />
               </View>
-              <Text style={styles.brandName}>
-                Travel<Text style={styles.accent}>AI</Text>
-              </Text>
+              <View>
+                <Text style={[styles.brandName, { color: tokens.ink }, displayFont]}>
+                  Travel<Text style={{ color: tokens.accent }}>AI</Text>
+                </Text>
+                <Text style={[styles.brandTag, { color: tokens.inkMuted }]}>
+                  TẠP CHÍ & HÀNH TRÌNH VIỆT NAM
+                </Text>
+              </View>
             </View>
-            <Text style={styles.kicker}>CÙNG BẠN KHÁM PHÁ</Text>
-            <Text style={styles.heading}>{heading}</Text>
-            <Text style={styles.description}>{description}</Text>
+
+            <View style={styles.headerBlock}>
+              <Text style={[styles.kicker, { color: tokens.accent }]}>CÙNG BẠN KHÁM PHÁ</Text>
+              <Text style={[styles.heading, { color: tokens.ink }, displayFont]}>{heading}</Text>
+              <Text style={[styles.description, { color: tokens.inkMuted }]}>{description}</Text>
+            </View>
+
             <View style={styles.fields}>
               {mode === "register" && (
                 <Field
@@ -127,7 +148,20 @@ export default function Login() {
                 />
               )}
               {mode === "verify" || mode === "reset" ? (
-                <Text style={styles.muted}>Email: {email.trim()}</Text>
+                <View
+                  style={[
+                    styles.emailPill,
+                    {
+                      backgroundColor: tokens.surfaceAlt,
+                      borderColor: tokens.border,
+                      borderRadius: tokens.radiusSm,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.muted, { color: tokens.inkMuted }]}>
+                    Email: {email.trim()}
+                  </Text>
+                </View>
               ) : (
                 <Field
                   label="Địa chỉ email"
@@ -150,20 +184,14 @@ export default function Login() {
                   maxLength={6}
                 />
               )}
-              {(mode === "login" ||
-                mode === "register" ||
-                mode === "reset") && (
+              {(mode === "login" || mode === "register" || mode === "reset") && (
                 <Field
                   label={mode === "reset" ? "Mật khẩu mới" : "Mật khẩu"}
-                  placeholder={
-                    mode === "login" ? "Nhập mật khẩu" : "Ít nhất 8 ký tự"
-                  }
+                  placeholder={mode === "login" ? "Nhập mật khẩu" : "Ít nhất 8 ký tự"}
                   value={password}
                   onChangeText={setPassword}
                   secureTextEntry
-                  autoComplete={
-                    mode === "login" ? "current-password" : "new-password"
-                  }
+                  autoComplete={mode === "login" ? "current-password" : "new-password"}
                 />
               )}
               {mode === "reset" && (
@@ -182,14 +210,25 @@ export default function Login() {
                   onPress={() => changeMode("forgot")}
                   style={styles.forgot}
                 >
-                  <Text style={styles.link}>Quên mật khẩu?</Text>
+                  <Text style={[styles.link, { color: tokens.accent }]}>Quên mật khẩu?</Text>
                 </Pressable>
               )}
               <ErrorText message={error} />
               {!!notice && (
-                <Text accessibilityRole="status" style={styles.notice}>
-                  {notice}
-                </Text>
+                <View
+                  style={[
+                    styles.noticeBox,
+                    {
+                      backgroundColor: tokens.successSoft,
+                      borderColor: tokens.success,
+                      borderRadius: tokens.radiusSm,
+                    },
+                  ]}
+                >
+                  <Text accessibilityRole="status" style={[styles.notice, { color: tokens.success }]}>
+                    {notice}
+                  </Text>
+                </View>
               )}
               {mode === "login" || mode === "register" ? (
                 <Action
@@ -279,30 +318,35 @@ export default function Login() {
                   }
                 />
               )}
-              {busy && <ActivityIndicator color="#087fba" />}
+              {busy && <ActivityIndicator color={tokens.accent} />}
             </View>
+
+            <View style={[styles.switchDivider, { backgroundColor: tokens.border }]} />
+
             <View style={styles.switchRow}>
               {mode === "login" ? (
                 <>
-                  <Text style={styles.muted}>Chưa có tài khoản? </Text>
+                  <Text style={[styles.muted, { color: tokens.inkMuted }]}>
+                    Chưa có tài khoản?{" "}
+                  </Text>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Đăng ký tài khoản"
                     onPress={() => changeMode("register")}
                   >
-                    <Text style={styles.link}>Đăng ký ngay</Text>
+                    <Text style={[styles.link, { color: tokens.accent }]}>Đăng ký ngay</Text>
                   </Pressable>
                 </>
               ) : (
                 <>
-                  <Text style={styles.muted}>
+                  <Text style={[styles.muted, { color: tokens.inkMuted }]}>
                     {mode === "register" ? "Đã có tài khoản? " : ""}
                   </Text>
                   <Pressable
                     accessibilityRole="button"
                     onPress={() => changeMode("login")}
                   >
-                    <Text style={styles.link}>Quay lại đăng nhập</Text>
+                    <Text style={[styles.link, { color: tokens.accent }]}>Quay lại đăng nhập</Text>
                   </Pressable>
                 </>
               )}
@@ -311,19 +355,24 @@ export default function Login() {
               <Pressable
                 accessibilityRole="button"
                 onPress={() => changeMode("forgot")}
+                style={styles.resendRow}
               >
-                <Text style={styles.link}>Gửi lại mã</Text>
+                <Text style={[styles.link, { color: tokens.accent }]}>Gửi lại mã</Text>
               </Pressable>
             )}
           </View>
         </Animated.View>
+
         {!compact && (
           <Animated.View
-            entering={reduced ? undefined : FadeInDown.delay(100).duration(650)}
-            style={styles.art}
+            entering={reduced ? undefined : FadeInDown.delay(100).duration(600)}
+            style={[
+              styles.art,
+              { borderColor: tokens.border, borderRadius: tokens.radiusLg },
+            ]}
           >
             <LinearGradient
-              colors={["#93c5fd", "#164e9a", "#0f294f"]}
+              colors={["#5A2816", "#2E1C14", "#121817"]}
               style={StyleSheet.absoluteFill}
             />
             {!!cover?.imageUrl && (
@@ -334,23 +383,32 @@ export default function Login() {
               />
             )}
             <LinearGradient
-              colors={["transparent", "rgba(7,28,62,0.84)"]}
+              colors={["rgba(24, 16, 12, 0.16)", "rgba(18, 24, 23, 0.90)"]}
               style={StyleSheet.absoluteFill}
             />
             <View style={styles.artText}>
               <View style={styles.artBadge}>
-                <Ionicons name="sparkles" size={17} color="#fff" />
-                <Text style={styles.artBadgeText}>KHÁM PHÁ CÙNG TRAVELAI</Text>
+                <Ionicons name="sparkles" size={15} color={tokens.accentGold} />
+                <Text style={[styles.artBadgeText, { color: tokens.inkOnPhoto }]}>
+                  KHÁM PHÁ CÙNG TRAVELAI
+                </Text>
               </View>
-              <Text style={styles.artTitle}>
+              <Text style={[styles.artTitle, { color: tokens.inkOnPhoto }, displayFont]}>
                 Hành trình của bạn bắt đầu từ đây.
               </Text>
               <Text style={styles.artSubtitle}>
-                Tìm cảm hứng, lưu kỷ niệm và khám phá những điểm đến mới.
+                Tìm cảm hứng, lưu kỷ niệm và khám phá những điểm đến đặc sắc trên khắp Việt Nam.
               </Text>
-              {!!cover?.name && (
-                <Text style={styles.artLocation}>⌖ {cover.name}</Text>
-              )}
+              <View style={styles.artCreditBar}>
+                <Text style={[styles.artLocation, { color: tokens.inkOnPhoto }]}>
+                  ⌖ {cover?.name || "Di sản & thiên nhiên Việt Nam"}
+                </Text>
+                {!!cover?.province && (
+                  <Text style={[styles.artProvince, { color: tokens.accentGold }]}>
+                    {cover.province}
+                  </Text>
+                )}
+              </View>
             </View>
           </Animated.View>
         )}
@@ -358,13 +416,14 @@ export default function Login() {
     </ScrollView>
   );
 }
+
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: "#fff" },
+  page: { flex: 1 },
   outer: { flexGrow: 1 },
   layout: {
     flex: 1,
     flexDirection: "row",
-    maxWidth: 1600,
+    maxWidth: 1520,
     width: "100%",
     alignSelf: "center",
   },
@@ -372,85 +431,134 @@ const styles = StyleSheet.create({
   formSide: {
     flex: 1,
     justifyContent: "center",
-    paddingHorizontal: 28,
-    paddingVertical: 50,
+    paddingHorizontal: 32,
+    paddingVertical: 48,
   },
-  form: { width: "100%", maxWidth: 450, alignSelf: "center", gap: 12 },
+  formSideCompact: {
+    paddingHorizontal: 20,
+    paddingVertical: 32,
+  },
+  form: {
+    width: "100%",
+    maxWidth: 440,
+    alignSelf: "center",
+    gap: 12,
+  },
   brand: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    marginBottom: 30,
+    gap: 12,
+    marginBottom: 24,
   },
   logo: {
     width: 42,
     height: 42,
-    borderRadius: 14,
-    backgroundColor: "#087fba",
     alignItems: "center",
     justifyContent: "center",
   },
-  brandName: { fontSize: 24, fontWeight: "900", color: "#172744" },
-  accent: { color: "#087fba" },
+  brandName: {
+    fontSize: 23,
+    fontWeight: "900",
+    letterSpacing: -0.5,
+  },
+  brandTag: {
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1,
+    marginTop: 1,
+  },
+  headerBlock: { gap: 6 },
   kicker: {
-    color: "#087fba",
     fontSize: 11,
     fontWeight: "800",
-    letterSpacing: 1.2,
+    letterSpacing: 1.3,
   },
   heading: {
-    fontSize: 36,
-    lineHeight: 43,
-    fontWeight: "900",
-    letterSpacing: -1.2,
-    color: "#10233f",
+    fontSize: 34,
+    lineHeight: 41,
+    fontWeight: "800",
+    letterSpacing: -0.7,
   },
-  description: { fontSize: 15, lineHeight: 24, color: "#718096" },
-  fields: { gap: 16, marginTop: 18 },
+  description: { fontSize: 15, lineHeight: 24 },
+  fields: { gap: 15, marginTop: 14 },
+  emailPill: {
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
   forgot: { alignSelf: "flex-end" },
   link: {
-    color: "#087fba",
     fontSize: 14,
-    fontWeight: "800",
+    fontWeight: "700",
     paddingVertical: 6,
+  },
+  noticeBox: {
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  notice: { fontSize: 14, lineHeight: 21 },
+  switchDivider: {
+    height: 1,
+    marginTop: 16,
   },
   switchRow: {
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
-    marginTop: 20,
+    marginTop: 6,
     flexWrap: "wrap",
   },
-  muted: { color: "#64748b", fontSize: 14 },
-  notice: { color: "#15803d", fontSize: 14, lineHeight: 22 },
+  resendRow: { alignSelf: "center" },
+  muted: { fontSize: 14 },
   art: {
-    flex: 1,
+    flex: 1.05,
     margin: 20,
-    minHeight: 600,
-    borderRadius: 36,
+    minHeight: 620,
+    borderWidth: 1,
     overflow: "hidden",
     justifyContent: "flex-end",
   },
-  artText: { padding: 48, gap: 15 },
-  artBadge: { flexDirection: "row", gap: 8, alignItems: "center" },
+  artText: { padding: 44, gap: 14 },
+  artBadge: {
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "center",
+    alignSelf: "flex-start",
+    backgroundColor: "rgba(18, 24, 23, 0.62)",
+    borderWidth: 1,
+    borderColor: "rgba(244, 189, 88, 0.45)",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
   artBadgeText: {
-    color: "#e0ebce",
     fontSize: 11,
     fontWeight: "800",
-    letterSpacing: 1,
+    letterSpacing: 1.1,
   },
   artTitle: {
-    color: "#fff",
-    fontWeight: "900",
-    fontSize: 42,
-    lineHeight: 50,
-    letterSpacing: -1,
+    fontWeight: "800",
+    fontSize: 38,
+    lineHeight: 46,
+    letterSpacing: -0.8,
   },
   artSubtitle: {
-    color: "#e5edf8",
+    color: "rgba(251, 244, 230, 0.88)",
     fontSize: 16,
     lineHeight: 25,
-    maxWidth: 430,
+    maxWidth: 440,
   },
-  artLocation: { color: "#fff", fontWeight: "700", fontSize: 14, marginTop: 8 },
+  artCreditBar: {
+    marginTop: 10,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(251, 244, 230, 0.24)",
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 12,
+  },
+  artLocation: { fontWeight: "700", fontSize: 14 },
+  artProvince: { fontSize: 13, fontWeight: "600" },
 });

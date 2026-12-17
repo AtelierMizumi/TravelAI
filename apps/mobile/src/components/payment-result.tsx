@@ -1,3 +1,4 @@
+import { useTheme } from "@/context/theme";
 import { useEffect } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
@@ -8,8 +9,10 @@ import Animated, {
   withDelay,
   withTiming,
 } from "react-native-reanimated";
+
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const AnimatedPath = Animated.createAnimatedComponent(Path);
+
 export function PaymentResult({
   success,
   message,
@@ -17,6 +20,7 @@ export function PaymentResult({
   success: boolean;
   message?: string;
 }) {
+  const { tokens } = useTheme();
   const progress = useSharedValue(0);
   const mark = useSharedValue(0);
   const reduced = useReducedMotion();
@@ -30,7 +34,7 @@ export function PaymentResult({
   const symbol = useAnimatedProps(() => ({
     strokeDashoffset: (success ? 70 : 100) * (1 - mark.value),
   }));
-  const color = success ? "#16a34a" : "#dc2626";
+  const color = success ? tokens.success : tokens.danger;
   return (
     <View accessibilityRole="alert" style={styles.wrap}>
       <Svg width={116} height={116} viewBox="0 0 116 116">
@@ -64,7 +68,7 @@ export function PaymentResult({
       <Text style={[styles.title, { color }]}>
         {success ? "Bạn đã thanh toán thành công" : "Thanh toán thất bại"}
       </Text>
-      <Text style={styles.body}>
+      <Text style={[styles.body, { color: tokens.inkMuted }]}>
         {success
           ? "Xin cảm ơn! Giao dịch SIMULATED đã được ghi nhận."
           : message || "Giao dịch SIMULATED không thành công."}
@@ -72,8 +76,9 @@ export function PaymentResult({
     </View>
   );
 }
+
 const styles = StyleSheet.create({
   wrap: { alignItems: "center", gap: 12, paddingVertical: 20 },
   title: { fontSize: 23, fontWeight: "800", textAlign: "center" },
-  body: { fontSize: 15, lineHeight: 22, color: "#64748b", textAlign: "center" },
+  body: { fontSize: 15, lineHeight: 22, textAlign: "center" },
 });

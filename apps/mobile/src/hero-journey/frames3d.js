@@ -1,41 +1,20 @@
 /* =====================================================================
-   SINGLE-RENDERER DUAL POLAROID 3D ENGINE (1 WebGLRenderer for both rails)
-   - Receives step(t, dt) from shared gsap.ticker (zero standalone rAF)
-   - Raycast throttled >= 36ms in pointermove, ignored on touch
-   - Supports quality tier ('high' | 'medium') and full GPU cleanup in destroy()
+   SINGLE-RENDERER DUAL POLAROID 3D ENGINE  (1 WebGLRenderer cho cả 2 ray)
+   - Không chạy requestAnimationFrame riêng: nhận step(t, dt) từ gsap.ticker
+   - Không chạy PMREM RoomEnvironment hay shader blur 4-tap mỗi frame
+   - Raycast throttle >=36ms trong pointermove/click, bỏ qua trên touch
+   - Hỗ trợ quality tier ('high' | 'medium') & giải phóng sạch texture/GPU
    ===================================================================== */
 import * as THREE from 'three';
 import { gsap } from './gsap-runtime.js';
 import { resolveResponsiveAsset } from './images.js';
-import { escapeHtml, isReducedMotion } from './utils.js';
+import { isReducedMotion } from './utils.js';
 
-export const FRAME_W = 1.32;
-export const FRAME_H = 1.56;
-export const RIBBON = 0.19;
-export const VGAP = 1.84;
-export const BAR_LEN = 1.72;
-export const MAX_PENDULUM_RAD = 0.48;
-
-export function stepPendulum(state, push, dtSec, reduceMotion = false) {
-  if (reduceMotion) {
-    state.a = 0;
-    state.va = 0;
-    return state;
-  }
-  const dt = Math.min(Math.max(dtSec || 0.016, 0.001), 0.05);
-  state.va += (-9 * state.a - 1.15 * state.va + push) * dt;
-  state.a = Math.max(-MAX_PENDULUM_RAD, Math.min(MAX_PENDULUM_RAD, state.a + state.va * dt));
-  return state;
-}
-
-export function computeRailCenterX(sideKey, worldHalfWidth) {
-  const offset = Math.max(2.6, Math.min(4.75, worldHalfWidth * 0.7));
-  return sideKey === 'left' ? -offset : offset;
-}
-
-export function computePresentedX(sideKey, worldHalfWidth) {
-  return (sideKey === 'left' ? -1 : 1) * Math.min(1.65, worldHalfWidth * 0.28);
-}
+const W = 1.32;
+const H = 1.56;
+const RIBBON = 0.19;
+const VGAP = 1.84;
+const BAR_LEN = 1.72;
 
 function readHeroTheme() {
   if (typeof window === 'undefined' || !document?.documentElement) {
@@ -50,6 +29,8 @@ function readHeroTheme() {
       sponsoredInk: '#92400E',
       ambientLight: '#FFF4DF',
       keyLight: '#FFDFB0',
+      shadowInner: 'rgba(12, 8, 5, 0.42)',
+      shadowMid: 'rgba(12, 8, 5, 0.18)',
       dimTarget: 0.55
     };
   }
@@ -67,6 +48,8 @@ function readHeroTheme() {
     sponsoredInk: v('--hero-sponsored-ink', dark ? '#FDE68A' : '#92400E'),
     ambientLight: v('--hero-ambient-light', dark ? '#CFDAD4' : '#FFF4DF'),
     keyLight: v('--hero-key-light', dark ? '#FFD493' : '#FFDFB0'),
+    shadowInner: dark ? 'rgba(0, 0, 0, 0.65)' : 'rgba(12, 8, 5, 0.42)',
+    shadowMid: dark ? 'rgba(0, 0, 0, 0.28)' : 'rgba(12, 8, 5, 0.18)',
     dimTarget: dark ? 0.46 : 0.55
   };
 }
@@ -142,10 +125,7 @@ function makePolaroidTexture(item) {
     if (loadedImg && loadedImg.naturalWidth) {
       const ir = loadedImg.naturalWidth / loadedImg.naturalHeight;
       const br = iw / ih;
-      let sx = 0;
-      let sy = 0;
-      let sw = loadedImg.naturalWidth;
-      let sh = loadedImg.naturalHeight;
+      let sx = 0, sy = 0, sw = loadedImg.naturalWidth, sh = loadedImg.naturalHeight;
       if (ir > br) {
         sw = sh * br;
         sx = (loadedImg.naturalWidth - sw) / 2;
@@ -175,8 +155,7 @@ function makePolaroidTexture(item) {
     g.font = '500 24px Georgia, serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    const rawName = String(item.name || '');
-    const label = rawName.length > 24 ? `${rawName.slice(0, 23)}…` : rawName;
+    const label = item.name.length > 24 ? item.name.slice(0, 23) + '…' : item.name;
     g.fillText(label, 256, iy + ih + 42);
 
     if (item.isSponsored) {
@@ -198,7 +177,7 @@ function makePolaroidTexture(item) {
   tex._repaint = () => paint(loadedImg);
   paint(null);
   if (item.img && !item.isPlaceholder) {
-    const asset = resolveResponsiveAsset(item.img, item.name);
+    const asset = resolveResponsiveAsset(item.img);
     const src = asset.webglSrc || asset.src;
     const img = new Image();
     if (/^https?:\/\//i.test(src)) img.crossOrigin = 'anonymous';
@@ -220,23 +199,23 @@ function syncA11yButtons(a11yBox, items, side, onPick) {
     .map(
       (it, i) => `
       <button type="button" class="hj-rail-a11y__btn" data-i="${i}" aria-pressed="false"
-        aria-label="${escapeHtml(kind)}: ${escapeHtml(it.name)} — ${escapeHtml(it.short || '')}">
-        <span>${escapeHtml(it.name)}</span>
+        aria-label="${kind}: ${it.name} — ${it.short}">
+        <span>${it.name}</span>
       </button>`
     )
     .join('');
-  a11yBox.onclick = (e) => {
-    const btn = e.target.closest('button');
-    if (btn) {
+  a11yBox.onclick = e => {
+    const b = e.target.closest('button');
+    if (b) {
       e.stopPropagation();
-      onPick && onPick(+btn.dataset.i, btn);
+      onPick && onPick(+b.dataset.i);
     }
   };
 }
 
 function markPressed(container, activeIdx) {
   if (!container) return;
-  container.querySelectorAll('[data-i]').forEach((el) => {
+  container.querySelectorAll('[data-i]').forEach(el => {
     const on = +el.dataset.i === activeIdx;
     el.classList.toggle('is-on', on);
     el.setAttribute('aria-pressed', String(on));
@@ -260,7 +239,7 @@ export function createDualFrames3D({
   const reduceMotion = isReducedMotion();
   const renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: (qualitySpec.maxPixelRatio || 1.5) > 1.2,
+    antialias: qualitySpec.maxPixelRatio > 1.2,
     alpha: true,
     powerPreference: 'high-performance'
   });
@@ -291,7 +270,7 @@ export function createDualFrames3D({
   barGeo.rotateZ(Math.PI / 2);
   const ballGeo = new THREE.SphereGeometry(0.08, 16, 10);
   const spineGeo = new THREE.CylinderGeometry(0.022, 0.022, 7.2, 12);
-  const planeGeo = new THREE.PlaneGeometry(FRAME_W, FRAME_H);
+  const planeGeo = new THREE.PlaneGeometry(W, H);
   const ribbonGeo = new THREE.PlaneGeometry(0.045, RIBBON);
   ribbonGeo.translate(0, -RIBBON / 2, 0);
   const ribbonMatBase = new THREE.MeshStandardMaterial({
@@ -310,7 +289,7 @@ export function createDualFrames3D({
   let visible = true;
   let paused = false;
   let scrollAcc = 0;
-  let hover = null;
+  let hover = null; // { side: 'left'|'right', index: number } | null
   let lastPointerX = null;
   let wind = 0;
   let lastRaycastAt = 0;
@@ -325,9 +304,15 @@ export function createDualFrames3D({
     return (vH * camera.aspect) / 2;
   }
 
+  function railCenterX(sideKey) {
+    const hw = worldHalfWidth();
+    const offset = Math.max(2.6, Math.min(4.75, hw * 0.7));
+    return sideKey === 'left' ? -offset : offset;
+  }
+
   function clearSide(sideKey) {
     const st = sides[sideKey];
-    st.B.forEach((b) => {
+    st.B.forEach(b => {
       gsap.killTweensOf(b);
       root.remove(b.barGroup, b.pivot);
       if (b.shadowMesh) root.remove(b.shadowMesh);
@@ -338,10 +323,6 @@ export function createDualFrames3D({
     });
     st.B = [];
     st.presented = -1;
-    if (st.box) {
-      st.box.onclick = null;
-      st.box.innerHTML = '';
-    }
   }
 
   function buildSide(sideKey, list) {
@@ -350,19 +331,19 @@ export function createDualFrames3D({
     const isLeft = sideKey === 'left';
     st.items = [...list];
     const n = st.items.length;
-    const baseX = computeRailCenterX(sideKey, worldHalfWidth());
+    const baseX = railCenterX(sideKey);
     const baseTilt = (isLeft ? -4 : 4) * (Math.PI / 180);
 
     if (sideKey === 'left') leftSpine.position.set(baseX - 0.88, 0, -0.08);
     else rightSpine.position.set(baseX + 0.88, 0, -0.08);
 
-    syncA11yButtons(st.box, st.items, sideKey, (idx, btn) => st.onPick(idx, btn));
+    syncA11yButtons(st.box, st.items, sideKey, idx => st.onPick(idx));
 
     st.B = st.items.map((it, i) => {
       const tex = makePolaroidTexture(it);
       const gap = n >= 4 ? 1.54 : VGAP;
       const hangX = baseX + (i % 2 ? (isLeft ? 0.09 : -0.09) : 0);
-      const hangY = ((n - 1) / 2 - i) * gap - 0.14 + RIBBON + FRAME_H / 2;
+      const hangY = ((n - 1) / 2 - i) * gap - 0.14 + RIBBON + H / 2;
 
       const barGroup = new THREE.Group();
       barGroup.position.set(hangX, hangY, 0);
@@ -385,11 +366,11 @@ export function createDualFrames3D({
       });
 
       const frontMesh = new THREE.Mesh(planeGeo, frontMat);
-      frontMesh.position.set(0, -(RIBBON + FRAME_H / 2), 0.004);
+      frontMesh.position.set(0, -(RIBBON + H / 2), 0.004);
       frontMesh.userData = { side: sideKey, index: i };
 
       const backMesh = new THREE.Mesh(planeGeo, frontMat);
-      backMesh.position.set(0, -(RIBBON + FRAME_H / 2), -0.004);
+      backMesh.position.set(0, -(RIBBON + H / 2), -0.004);
       backMesh.rotation.y = Math.PI;
       backMesh.userData = { side: sideKey, index: i };
 
@@ -450,7 +431,7 @@ export function createDualFrames3D({
       st.B.forEach((b, idx) => {
         const btn = btns[idx];
         if (!btn) return;
-        v.set(b.hangX, b.hangY - (RIBBON + FRAME_H / 2), 0).project(camera);
+        v.set(b.hangX, b.hangY - (RIBBON + H / 2), 0).project(camera);
         btn.style.left = `${(v.x * 0.5 + 0.5) * canvas.clientWidth}px`;
         btn.style.top = `${(-v.y * 0.5 + 0.5) * canvas.clientHeight}px`;
       });
@@ -458,10 +439,9 @@ export function createDualFrames3D({
   }
 
   function layoutSlotsOnResize() {
-    const hw = worldHalfWidth();
     for (const sideKey of ['left', 'right']) {
       const isLeft = sideKey === 'left';
-      const baseX = computeRailCenterX(sideKey, hw);
+      const baseX = railCenterX(sideKey);
       if (sideKey === 'left') leftSpine.position.set(baseX - 0.88, 0, -0.08);
       else rightSpine.position.set(baseX + 0.88, 0, -0.08);
       sides[sideKey].B.forEach((b, i) => {
@@ -472,8 +452,8 @@ export function createDualFrames3D({
 
   function resize() {
     if (destroyed) return;
-    const w = canvas.clientWidth || rootEl?.clientWidth || 1;
-    const h = canvas.clientHeight || rootEl?.clientHeight || 1;
+    const w = canvas.clientWidth || rootEl.clientWidth || 1;
+    const h = canvas.clientHeight || rootEl.clientHeight || 1;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -491,7 +471,7 @@ export function createDualFrames3D({
   function allPickMeshes() {
     const out = [];
     for (const sideKey of ['left', 'right']) {
-      sides[sideKey].B.forEach((b) => {
+      sides[sideKey].B.forEach(b => {
         if (b.alpha > 0.4) {
           out.push(b.pivot.children[0], b.pivot.children[1]);
         }
@@ -513,7 +493,7 @@ export function createDualFrames3D({
     return top ? { side: top.side, index: top.index } : null;
   }
 
-  const onPointerMove = (e) => {
+  const onPointerMove = e => {
     if (e.pointerType === 'touch' || paused || destroyed) return;
     if (lastPointerX !== null) wind += e.clientX - lastPointerX;
     lastPointerX = e.clientX;
@@ -540,7 +520,7 @@ export function createDualFrames3D({
     }
   };
 
-  const onCanvasClick = (e) => {
+  const onCanvasClick = e => {
     if (paused || destroyed) return;
     const hit = raycastAtEvent(e);
     if (hit) {
@@ -554,18 +534,6 @@ export function createDualFrames3D({
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerleave', onPointerLeave);
   canvas.addEventListener('click', onCanvasClick);
-
-  function notifyLand(sideKey, b) {
-    if (destroyed) return;
-    const presentX = computePresentedX(sideKey, worldHalfWidth());
-    const r = canvas.getBoundingClientRect();
-    const v = new THREE.Vector3(presentX, -(RIBBON + FRAME_H / 2), 4.1).project(camera);
-    onLand(
-      r.left + (v.x * 0.5 + 0.5) * r.width,
-      r.top + (-v.y * 0.5 + 0.5) * r.height,
-      b.item
-    );
-  }
 
   function present(sideKey, i) {
     if (destroyed) return;
@@ -604,10 +572,7 @@ export function createDualFrames3D({
         pres: 1,
         duration: reduceMotion ? 0.35 : 0.95,
         ease: 'power3.inOut',
-        overwrite: 'auto',
-        onComplete: () => {
-          if (reduceMotion) notifyLand(sideKey, b);
-        }
+        overwrite: 'auto'
       });
       if (!reduceMotion) {
         gsap.fromTo(
@@ -621,12 +586,19 @@ export function createDualFrames3D({
             onComplete: () => {
               if (destroyed) return;
               gsap.to(b, { bounce: 0, duration: 0.4, ease: 'back.out(3)' });
-              notifyLand(sideKey, b);
+              const presentX = (sideKey === 'left' ? -1 : 1) * Math.min(1.65, worldHalfWidth() * 0.28);
+              const r = canvas.getBoundingClientRect();
+              const v = new THREE.Vector3(presentX, -(RIBBON + H / 2), 4.1).project(camera);
+              onLand(
+                r.left + (v.x * 0.5 + 0.5) * r.width,
+                r.top + (-v.y * 0.5 + 0.5) * r.height,
+                b.item
+              );
             }
           }
         );
       }
-      [i - 1, i + 1].forEach((k) => st.B[k] && (st.B[k].va += (k < i ? -1 : 1) * 0.7));
+      [i - 1, i + 1].forEach(k => st.B[k] && (st.B[k].va += (k < i ? -1 : 1) * 0.7));
     }
   }
 
@@ -684,8 +656,8 @@ export function createDualFrames3D({
     for (const sideKey of ['left', 'right']) {
       const isLeft = sideKey === 'left';
       const st = sides[sideKey];
-      const presentX = computePresentedX(sideKey, hw);
-      const presentY = -0.05 + (RIBBON + FRAME_H / 2);
+      const presentX = (isLeft ? -1 : 1) * Math.min(1.65, hw * 0.28);
+      const presentY = -0.05 + (RIBBON + H / 2);
       const presentZ = 4.1;
 
       for (const b of st.B) {
@@ -695,7 +667,13 @@ export function createDualFrames3D({
         if (hover && hover.side === sideKey && hover.index === b.i) {
           push += wind * 0.014;
         }
-        stepPendulum(b, push, dt, reduceMotion);
+        if (!reduceMotion) {
+          b.va += (-9 * b.a - 1.15 * b.va + push) * dt;
+          b.a = Math.max(-0.48, Math.min(0.48, b.a + b.va * dt));
+        } else {
+          b.a = 0;
+          b.va = 0;
+        }
 
         const p = b.pres;
         const hx = b.hangX + b.flyX;
@@ -725,7 +703,7 @@ export function createDualFrames3D({
           if (shadowEnabled) {
             b.shadowMesh.position.set(
               b.pivot.position.x + (isLeft ? 0.2 : -0.2) + p * 0.16,
-              b.pivot.position.y - (RIBBON + FRAME_H / 2) - 0.16,
+              b.pivot.position.y - (RIBBON + H / 2) - 0.16,
               b.pivot.position.z - 0.48 - p * 0.7
             );
             b.shadowMesh.rotation.copy(b.pivot.rotation);
@@ -746,20 +724,18 @@ export function createDualFrames3D({
     brassMat.color.set(activeTheme.pin);
     ribbonMatBase.color.set(activeTheme.frameBg);
     for (const sideKey of ['left', 'right']) {
-      sides[sideKey].B.forEach((b) => {
+      sides[sideKey].B.forEach(b => {
         b.tex._repaint?.();
         b.ribbon.material.color.set(activeTheme.frameBg);
       });
     }
   }
-
   const onThemeEvent = () => syncTheme();
   if (typeof window !== 'undefined') {
     window.addEventListener('travelai:theme-change', onThemeEvent);
   }
 
   return {
-    renderer,
     step,
     resize,
     syncTheme,
@@ -784,7 +760,6 @@ export function createDualFrames3D({
       return sides[sideKey]?.presented ?? -1;
     },
     destroy() {
-      if (destroyed) return;
       destroyed = true;
       if (typeof window !== 'undefined') {
         window.removeEventListener('travelai:theme-change', onThemeEvent);

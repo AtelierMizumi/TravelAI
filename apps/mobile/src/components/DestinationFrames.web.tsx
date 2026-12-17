@@ -1,3 +1,4 @@
+import "@/styles/travelai-tokens.css";
 import "@/hero-journey/style.css";
 import {
   type PropsWithChildren,
@@ -15,6 +16,7 @@ import {
   type Href,
 } from "expo-router";
 import { useAuth } from "@/context/auth";
+import { useMembership } from "@/context/membership";
 import {
   registerHomepageScrollHandler,
   setHeroOverlayActive,
@@ -25,10 +27,13 @@ import {
   type HeroNavigateAction,
   type HeroUserState,
 } from "@/hero-journey/main";
-import { apiBaseUrl } from "@/services/api";
+import { api, apiBaseUrl } from "@/services/api";
 import {
+  applySponsoredToDestinations,
   buildFallbackHeroDestinations,
   buildHeroActionRoute,
+  checkHeroAiQuota,
+  loadHeroSponsoredCampaigns,
   loadSyncedHeroDestinations,
   readActiveHeroStage,
   readCachedHeroDestinationsSync,
@@ -36,16 +41,13 @@ import {
   saveActiveHeroStage,
   type HeroDestination,
 } from "@/services/hero-sync";
+import { TASTE_OF_VIETNAM_REGIONS } from "@/services/vietnam-culture-food";
 
 export interface DestinationFramesProps extends PropsWithChildren {
   mode?: "hero" | "page";
   destination?: HeroDestination | null;
   destinations?: HeroDestination[];
   initialSpot?: string;
-  userState?: HeroUserState;
-  forceFlat?: boolean;
-  onSponsoredImpression?: (campaignId: string) => void;
-  onNavigate?: (action: HeroNavigateAction) => void;
 }
 
 export function DestinationFrames({
@@ -53,16 +55,13 @@ export function DestinationFrames({
   destination = null,
   destinations: providedDestinations,
   initialSpot,
-  userState: providedUserState,
-  forceFlat = false,
-  onSponsoredImpression,
-  onNavigate: customOnNavigate,
   children,
 }: DestinationFramesProps) {
   const isHero = mode === "hero";
   const pathname = usePathname();
   const searchParams = useLocalSearchParams<{ dest?: string; spot?: string }>();
   const { user } = useAuth();
+  const membership = useMembership();
   const [isFocused, setIsFocused] = useState(true);
 
   useFocusEffect(
@@ -72,25 +71,33 @@ export function DestinationFrames({
     }, []),
   );
 
-  const isRouteActive =
-    isFocused && (isHero ? pathname === "/" || !pathname : pathname.startsWith("/destination") || !pathname);
-
+  const isRouteActive = isFocused && (isHero ? pathname === "/" : pathname.startsWith("/destination"));
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<HeroJourneyController | null>(null);
 
   const userState = useMemo<HeroUserState>(() => {
-    if (providedUserState) return providedUserState;
+    const quota = checkHeroAiQuota(user ? membership.summary?.aiQuota : null);
     return {
       userName: user?.name || null,
-      tier: "FREE",
-      badge: null,
-      discountPercent: 0,
-      isPremium: false,
-      isVip: false,
-      aiQuotaAllowed: true,
-      aiQuotaMessage: null,
+      tier: membership.tier,
+      badge: membership.badge,
+      discountPercent: membership.discountPercent,
+      isPremium: membership.isPremium,
+      isVip: membership.isVip,
+      aiQuotaAllowed: quota.allowed,
+      aiQuotaMessage: quota.message,
     };
-  }, [providedUserState, user?.name]);
+  }, [
+    user,
+    membership.tier,
+    membership.badge,
+    membership.discountPercent,
+    membership.isPremium,
+    membership.isVip,
+    membership.summary?.aiQuota,
+  ]);
 
   const userStateRef = useRef<HeroUserState>(userState);
   useEffect(() => {
@@ -100,9 +107,7 @@ export function DestinationFrames({
 
   const spotQuery = initialSpot || searchParams.spot || "";
   const destQuery = searchParams.dest || "";
-  const pageDestKey = destination
-    ? `${destination.slug}:${destination.landmarks.length}:${destination.dishes.length}`
-    : "default";
+  const pageDestKey = destination ? `${destination.slug}:${destination.landmarks.length}:${destination.dishes.length}` : "default";
 
   useEffect(() => {
     if (!isRouteActive || !rootRef.current) {
@@ -114,11 +119,21 @@ export function DestinationFrames({
     }
 
     let destroyed = false;
+    const impressedCampaigns = new Set<string>();
+
+    const handleSponsoredImpression = (campaignId: string) => {
+      if (!campaignId || impressedCampaigns.has(campaignId)) return;
+      impressedCampaigns.add(campaignId);
+      void api(`/monetization/sponsored/${encodeURIComponent(campaignId)}/impression`, {
+        method: "POST",
+      }).catch(() => {});
+    };
 
     const handleNavigate = (action: HeroNavigateAction) => {
-      if (customOnNavigate) {
-        customOnNavigate(action);
-        return;
+      if (action.type === "sponsored" && action.campaignId) {
+        void api(`/monetization/sponsored/${encodeURIComponent(action.campaignId)}/click`, {
+          method: "POST",
+        }).catch(() => {});
       }
       const route = buildHeroActionRoute(action);
       if (route.externalUrl && typeof window !== "undefined") {
@@ -136,8 +151,10 @@ export function DestinationFrames({
       ? [destination]
       : providedDestinations?.length
         ? providedDestinations
-        : readCachedHeroDestinationsSync({ discountPercent: discountPct }) ||
-          buildFallbackHeroDestinations(discountPct);
+        : readCachedHeroDestinationsSync({
+            cultureRegions: TASTE_OF_VIETNAM_REGIONS,
+            discountPercent: discountPct,
+          }) || buildFallbackHeroDestinations(discountPct);
 
     const queryString = typeof window !== "undefined" ? window.location.search : "";
     const deepLink =
@@ -154,20 +171,22 @@ export function DestinationFrames({
         : readActiveHeroStage(initialList)
       : 0;
 
+    // Render instantly without waiting on network; ads and fresh API load after hero is interactive
     const controller = initDestinationFrames({
       root: rootRef.current,
+      scroller: isHero ? scrollerRef.current : null,
+      content: isHero ? contentRef.current : null,
       mode: isHero ? "hero" : "page",
       destination: isHero ? null : destination || initialList[0],
       destinations: isHero ? initialList : undefined,
       initialStageIndex,
       deepLink,
       userState: userStateRef.current,
-      forceFlat,
       onHeroActiveChange: isHero ? (active) => setHeroOverlayActive(active) : () => {},
       onDestChange: (_index, dest) => {
         if (isHero) saveActiveHeroStage(dest.slug);
       },
-      onSponsoredImpression: onSponsoredImpression || (() => {}),
+      onSponsoredImpression: handleSponsoredImpression,
       onNavigate: handleNavigate,
     });
 
@@ -176,50 +195,82 @@ export function DestinationFrames({
       registerHomepageScrollHandler((targetId) => controller.scrollToSection(targetId));
     }
 
-    const syncTimer = setTimeout(() => {
-      if (destroyed || !isHero || providedDestinations?.length) return;
-      void loadSyncedHeroDestinations({
-        apiBase: apiBaseUrl(),
-        discountPercent: userStateRef.current.discountPercent || 0,
-      }).then(({ destinations: synced }) => {
-        if (destroyed || !synced.length) return;
-        const postLink =
-          resolveHeroDeepLink(
-            destQuery || spotQuery ? { dest: destQuery, spot: spotQuery } : queryString,
-            synced,
-          ) || null;
-        controller.syncData(synced, postLink);
-        controller.refreshUserState(userStateRef.current);
-      });
+    // Background sync + load ads strictly AFTER hero is interactive
+    const adsTimer = setTimeout(() => {
+      if (destroyed) return;
+      if (isHero) {
+        void loadSyncedHeroDestinations({
+          apiBase: apiBaseUrl(),
+          cultureRegions: TASTE_OF_VIETNAM_REGIONS,
+          discountPercent: userStateRef.current.discountPercent || 0,
+        }).then(({ destinations: synced }) => {
+          if (destroyed) return;
+          void loadHeroSponsoredCampaigns(apiBaseUrl(), "HOME_FEED").then((ads) => {
+            if (destroyed) return;
+            const merged = ads.length
+              ? applySponsoredToDestinations(synced, ads, userStateRef.current.discountPercent || 0)
+              : synced;
+            const postLink =
+              resolveHeroDeepLink(
+                destQuery || spotQuery
+                  ? { dest: destQuery || destination?.slug, spot: spotQuery }
+                  : queryString,
+                merged,
+              ) || null;
+            controller.syncData(merged, postLink);
+            controller.refreshUserState(userStateRef.current);
+          });
+        });
+      } else if (destination) {
+        void loadHeroSponsoredCampaigns(
+          apiBaseUrl(),
+          "DESTINATION",
+          destination.province,
+        ).then((ads) => {
+          if (destroyed || !ads.length) return;
+          const merged = applySponsoredToDestinations(
+            [destination],
+            ads,
+            userStateRef.current.discountPercent || 0,
+          );
+          const postLink =
+            resolveHeroDeepLink(
+              spotQuery ? { dest: destination.slug, spot: spotQuery } : queryString,
+              merged,
+            ) || null;
+          controller.syncData(merged, postLink);
+        });
+      }
     }, 60);
 
     return () => {
       destroyed = true;
-      clearTimeout(syncTimer);
+      clearTimeout(adsTimer);
       controllerRef.current = null;
-      if (isHero) {
-        registerHomepageScrollHandler(null);
-        setHeroOverlayActive(false);
-      }
+      if (isHero) registerHomepageScrollHandler(null);
       controller.destroy();
     };
-  }, [
-    isHero,
-    isRouteActive,
-    pageDestKey,
-    destQuery,
-    spotQuery,
-    destination,
-    providedDestinations,
-    forceFlat,
-    onSponsoredImpression,
-    customOnNavigate,
-  ]);
+  }, [isRouteActive, isHero, pageDestKey, destQuery, spotQuery, destination, providedDestinations]);
+
+  if (!isHero) {
+    return (
+      <div className="hj-page-section">
+        <div ref={rootRef} data-hj-destination-frames="true" />
+        {children}
+      </div>
+    );
+  }
 
   return (
-    <div className={isHero ? "hj-web-shell hj-web-shell--hero" : "hj-web-shell hj-web-shell--page"}>
-      <div ref={rootRef} data-testid={`destination-frames-${mode}`} />
-      {children}
+    <div
+      ref={scrollerRef}
+      className="hj-page-scroller"
+      data-hj-scroller="true"
+    >
+      <div ref={contentRef} className="hj-page-content">
+        <div ref={rootRef} data-hj-hero="true" />
+        <div id="hj-main-content">{children}</div>
+      </div>
     </div>
   );
 }

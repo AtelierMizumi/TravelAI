@@ -2,9 +2,9 @@ import { router } from "expo-router";
 import { useEffect, useRef } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Card, money, ui } from "@/components/ui";
+import { useTheme } from "@/context/theme";
 import { useResource } from "@/hooks/use-resource";
 import { api } from "@/services/api";
-import { MONETIZATION_ACCENTS } from "@/services/monetization-helpers";
 import type { PublicSponsoredCampaign } from "@/services/types";
 
 export function SponsoredStrip({
@@ -16,6 +16,7 @@ export function SponsoredStrip({
   province?: string | null;
   title?: string;
 }) {
+  const { tokens } = useTheme();
   const query = `/monetization/sponsored?placement=${encodeURIComponent(placement)}${
     province ? `&province=${encodeURIComponent(province)}` : ""
   }`;
@@ -38,27 +39,54 @@ export function SponsoredStrip({
   return (
     <View style={styles.section}>
       <View style={styles.headerRow}>
-        <Text style={ui.heading}>{title}</Text>
-        <Text style={styles.disclosure}>Quảng cáo minh bạch · SIMULATED</Text>
+        <Text style={[ui.heading, { color: tokens.ink }]}>{title}</Text>
+        <Text style={[styles.disclosure, { color: tokens.inkMuted }]}>
+          Quảng cáo minh bạch · SIMULATED
+        </Text>
       </View>
       <View style={[ui.row, { alignItems: "stretch" }]}>
         {sponsored.data.slice(0, 4).map((camp) => (
           <View key={camp.id} style={styles.cardWrap}>
             <Card hoverSurface>
               <View style={styles.topRow}>
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>✦ {camp.sponsoredLabel}</Text>
+                <View
+                  style={[
+                    styles.badge,
+                    {
+                      backgroundColor: tokens.warningSoft,
+                      borderColor: tokens.warning,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.badgeText,
+                      { color: tokens.warning },
+                    ]}
+                  >
+                    ✦ {camp.sponsoredLabel}
+                  </Text>
                 </View>
-                <Text style={styles.kindTag}>
+                <Text style={[styles.kindTag, { color: tokens.inkMuted }]}>
                   {camp.targetKind === "TOUR" ? "Tour" : "Khách sạn"}
                   {camp.targetProvince ? ` · ${camp.targetProvince}` : ""}
                 </Text>
               </View>
-              <Text style={styles.headline}>{camp.headline}</Text>
-              <Text style={ui.heading}>{camp.targetName}</Text>
-              {!!camp.targetLocation && <Text style={ui.text}>{camp.targetLocation}</Text>}
+              <Text style={[styles.headline, { color: tokens.accent }]}>
+                {camp.headline}
+              </Text>
+              <Text style={[ui.heading, { color: tokens.ink }]}>
+                {camp.targetName}
+              </Text>
+              {!!camp.targetLocation && (
+                <Text style={[ui.text, { color: tokens.inkMuted }]}>
+                  {camp.targetLocation}
+                </Text>
+              )}
               {camp.targetPrice != null && (
-                <Text style={styles.price}>Giá tham khảo: {money(camp.targetPrice)}</Text>
+                <Text style={[styles.price, { color: tokens.accent }]}>
+                  Giá tham khảo: {money(camp.targetPrice)}
+                </Text>
               )}
               <Pressable
                 accessibilityRole="link"
@@ -74,9 +102,18 @@ export function SponsoredStrip({
                     params: { id: String(camp.targetId) },
                   });
                 }}
-                style={styles.cta}
+                style={[
+                  styles.cta,
+                  {
+                    backgroundColor: tokens.surfaceAlt,
+                    borderWidth: 1,
+                    borderColor: tokens.border,
+                  },
+                ]}
               >
-                <Text style={styles.ctaText}>Xem chi tiết dịch vụ →</Text>
+                <Text style={[styles.ctaText, { color: tokens.accent }]}>
+                  Xem chi tiết dịch vụ →
+                </Text>
               </Pressable>
             </Card>
           </View>
@@ -95,7 +132,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 8,
   },
-  disclosure: { fontSize: 12, color: "#64748b", fontWeight: "600" },
+  disclosure: { fontSize: 12, fontWeight: "600" },
   cardWrap: { flexBasis: 270, flexGrow: 1, minWidth: 0, maxWidth: 540 },
   topRow: {
     flexDirection: "row",
@@ -104,24 +141,21 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   badge: {
-    backgroundColor: MONETIZATION_ACCENTS.sponsoredBg,
-    borderColor: MONETIZATION_ACCENTS.sponsoredBorder,
     borderWidth: 1,
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
-  badgeText: { color: MONETIZATION_ACCENTS.sponsoredText, fontSize: 12, fontWeight: "800" },
-  kindTag: { color: "#475569", fontSize: 12, fontWeight: "600" },
-  headline: { color: "#087fba", fontSize: 13, fontWeight: "700" },
-  price: { color: "#075782", fontWeight: "700" },
+  badgeText: { fontSize: 12, fontWeight: "800" },
+  kindTag: { fontSize: 12, fontWeight: "600" },
+  headline: { fontSize: 13, fontWeight: "700" },
+  price: { fontWeight: "700" },
   cta: {
     marginTop: 4,
     paddingVertical: 10,
     paddingHorizontal: 14,
     borderRadius: 12,
-    backgroundColor: "#e2f3fc",
     alignSelf: "flex-start",
   },
-  ctaText: { color: "#087fba", fontWeight: "800", fontSize: 14 },
+  ctaText: { fontWeight: "800", fontSize: 14 },
 });

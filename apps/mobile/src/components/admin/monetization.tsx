@@ -10,12 +10,14 @@ import {
   ui,
   useAction,
 } from "@/components/ui";
+import { useTheme } from "@/context/theme";
 import { useResource } from "@/hooks/use-resource";
 import { api } from "@/services/api";
 import { calculateCtrPercent, parseAdminVndPrice } from "@/services/monetization-helpers";
 import type { AdminMonetizationOverview } from "@/services/types";
 
 export function AdminMonetization() {
+  const { tokens } = useTheme();
   const overview = useResource<AdminMonetizationOverview>("/admin/monetization/overview");
   const action = useAction();
   const [rejectNote, setRejectNote] = useState<Record<string, string>>({});
@@ -41,20 +43,20 @@ export function AdminMonetization() {
       {data && (
         <>
           <View style={styles.kpiGrid}>
-            <View style={styles.kpiCard}>
-              <Text style={styles.kpiLabel}>Hội viên đang hoạt động</Text>
-              <Text style={styles.kpiValue}>{data.activeSubscribers}</Text>
-              <Text style={styles.kpiSub}>Doanh thu hội viên: {money(data.subscriptionRevenue)}</Text>
+            <View style={[styles.kpiCard, { backgroundColor: tokens.surface, borderColor: tokens.border }]}>
+              <Text style={[styles.kpiLabel, { color: tokens.inkMuted }]}>Hội viên đang hoạt động</Text>
+              <Text style={[styles.kpiValue, { color: tokens.ink }]}>{data.activeSubscribers}</Text>
+              <Text style={[styles.kpiSub, { color: tokens.accent }]}>Doanh thu hội viên: {money(data.subscriptionRevenue)}</Text>
             </View>
-            <View style={styles.kpiCard}>
-              <Text style={styles.kpiLabel}>Chiến dịch chờ duyệt</Text>
-              <Text style={styles.kpiValue}>{data.pendingCampaigns}</Text>
-              <Text style={styles.kpiSub}>Đang hiển thị: {data.activeCampaigns}</Text>
+            <View style={[styles.kpiCard, { backgroundColor: tokens.surface, borderColor: tokens.border }]}>
+              <Text style={[styles.kpiLabel, { color: tokens.inkMuted }]}>Chiến dịch chờ duyệt</Text>
+              <Text style={[styles.kpiValue, { color: tokens.ink }]}>{data.pendingCampaigns}</Text>
+              <Text style={[styles.kpiSub, { color: tokens.accent }]}>Đang hiển thị: {data.activeCampaigns}</Text>
             </View>
-            <View style={styles.kpiCard}>
-              <Text style={styles.kpiLabel}>Tổng doanh thu gói (SIMULATED)</Text>
-              <Text style={styles.kpiValue}>{money(data.totalMonetizationRevenue)}</Text>
-              <Text style={styles.kpiSub}>Quảng cáo ròng: {money(data.adRevenue)}</Text>
+            <View style={[styles.kpiCard, { backgroundColor: tokens.surface, borderColor: tokens.border }]}>
+              <Text style={[styles.kpiLabel, { color: tokens.inkMuted }]}>Tổng doanh thu gói (SIMULATED)</Text>
+              <Text style={[styles.kpiValue, { color: tokens.ink }]}>{money(data.totalMonetizationRevenue)}</Text>
+              <Text style={[styles.kpiSub, { color: tokens.accent }]}>Quảng cáo ròng: {money(data.adRevenue)}</Text>
             </View>
           </View>
 
@@ -69,7 +71,7 @@ export function AdminMonetization() {
                   <Text style={ui.heading}>
                     {camp.targetName} ({camp.targetKind}) · {camp.packageName}
                   </Text>
-                  <Text style={styles.badge}>{camp.status}</Text>
+                  <Text style={[styles.badge, { color: tokens.accent, backgroundColor: tokens.accentSoft }]}>{camp.status}</Text>
                 </View>
                 <Text style={ui.text}>
                   Người mua: {camp.ownerName || `#${camp.ownerId}`}{" "}
@@ -245,16 +247,14 @@ const styles = StyleSheet.create({
   kpiCard: {
     flexGrow: 1,
     flexBasis: 200,
-    backgroundColor: "#fff",
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: "#e8edf5",
     padding: 16,
     gap: 6,
   },
-  kpiLabel: { color: "#64748b", fontSize: 13, fontWeight: "600" },
-  kpiValue: { color: "#0f172a", fontSize: 24, fontWeight: "800" },
-  kpiSub: { color: "#087fba", fontSize: 12, fontWeight: "700" },
+  kpiLabel: { fontSize: 13, fontWeight: "600" },
+  kpiValue: { fontSize: 24, fontWeight: "800" },
+  kpiSub: { fontSize: 12, fontWeight: "700" },
   rowBetween: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -265,8 +265,6 @@ const styles = StyleSheet.create({
   badge: {
     fontSize: 12,
     fontWeight: "800",
-    color: "#3457df",
-    backgroundColor: "#eef2ff",
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
