@@ -1,37 +1,17 @@
-/* Shared DOM & motion helpers for DestinationFrames / Hero Journey (.hj- scoped) */
-export const $ = (selector, root = typeof document !== 'undefined' ? document : null) =>
-  root ? root.querySelector(selector) : null;
-
-export const $$ = (selector, root = typeof document !== 'undefined' ? document : null) =>
-  root ? [...root.querySelectorAll(selector)] : [];
-
-export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
+/* Các hàm nhỏ dùng chung cho Hero Journey (tiền tố .hj- để không đụng CSS toàn cục) */
+export const $ = (s, r = document) => r ? r.querySelector(s) : null;
+export const $$ = (s, r = document) => r ? [...r.querySelectorAll(s)] : [];
+export const wait = ms => new Promise(r => setTimeout(r, ms));
 export const isReducedMotion = () =>
-  typeof window !== 'undefined' &&
-  typeof window.matchMedia === 'function' &&
-  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export function escapeHtml(value) {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
+/* Tách chữ thành từng ký tự <span class="hj-ch"> bên trong <span class="hj-word"> */
 export function splitChars(el) {
   if (!el) return [];
   const text = (el.textContent || '').normalize('NFC');
   el.setAttribute('aria-label', text);
-  el.innerHTML = text
-    .split(' ')
-    .map(
-      (word) =>
-        `<span class="hj-word" aria-hidden="true">${Array.from(word)
-          .map((ch) => `<span class="hj-ch">${escapeHtml(ch)}</span>`)
-          .join('')}</span>`
-    )
-    .join(' ');
+  el.innerHTML = text.split(' ').map(w =>
+    `<span class="hj-word" aria-hidden="true">${Array.from(w).map(c => `<span class="hj-ch">${c}</span>`).join('')}</span>`
+  ).join(' ');
   return $$('.hj-ch', el);
 }

@@ -1,0 +1,32 @@
+{
+  "id": "fansipan",
+  "name": "Đỉnh Fansipan & Biển mây Sa Pa",
+  "location": "Lào Cai, Việt Nam",
+  "description": "Nóc nhà Đông Dương cao 3.143 m giữa dãy Hoàng Liên Sơn và biển mây bồng bềnh.",
+  "splatUrl": null,
+  "meshUrl": null,
+  "collisionUrl": null,
+  "panoramaUrl": "/images/journey/04-fansipan-clouds.jpg",
+  "depthMapUrl": "/images/journey/04-fansipan-clouds-depth.png",
+  "thumbnailUrl": "/images/journey/04-fansipan-clouds.jpg",
+  "cameraStartPosition": [0.18, -0.04, 0.32],
+  "cameraStartRotation": [-0.015, -0.08, 0],
+  "walkableBounds": {
+    "min": [-0.85, -0.35, -1.05],
+    "max": [0.85, 0.45, 0.65]
+  },
+  "observationPoints": [
+    {
+      "id": "fansipan-mountain",
+      "name": "Đỉnh Fansipan giữa biển mây",
+      "lat": 22.3033,
+      "lng": 103.775,
+      "panoramaUrl": "/images/journey/04-fansipan-clouds.jpg",
+      "depthMapUrl": "/images/journey/04-fansipan-clouds-depth.png"
+    }
+  ],
+  "landmarks": [],
+  "assetStatus": "pending_splat_and_mesh",
+  "assetLicense": "CC BY-SA 4.0",
+  "sourceAttribution": "Vivu Vietnam · Wikimedia Commons"
+}

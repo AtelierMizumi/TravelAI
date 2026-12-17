@@ -14,13 +14,13 @@ export function DepthStage({ children }: PropsWithChildren) {
 }
 
 const s = StyleSheet.create({
-  viewport: { flex: 1, overflow: "hidden", backgroundColor: "#eaf6ff" },
+  viewport: { flex: 1, overflow: "hidden", backgroundColor: "#f7fafc" },
   camera: { flex: 1 },
-  orbit: { position: "absolute", borderWidth: 1, borderColor: "#91cfea", borderRadius: 500 },
-  far: { width: 610, height: 610, right: -300, top: -120, backgroundColor: "#d5effc" },
-  meridian: { width: "55%", height: "100%", borderRadius: 500, borderWidth: 1, borderColor: "#a5d8ee", alignSelf: "center" },
-  equator: { position: "absolute", top: "34%", height: "32%", width: "100%", borderRadius: 500, borderWidth: 1, borderColor: "#a5d8ee" },
-  near: { width: 430, height: 430, left: -290, top: "48%", backgroundColor: "#c6eafa", borderWidth: 28, borderColor: "#d9f0fc" },
-  innerOrbit: { margin: 36, flex: 1, borderRadius: 500, borderWidth: 2, borderColor: "#99d6f0" },
-  horizon: { position: "absolute", top: "72%", left: "12%", width: "80%", height: 1, backgroundColor: "#b5e1f6" },
+  orbit: { position: "absolute", borderWidth: 1, borderColor: "rgba(186, 224, 245, 0.22)", borderRadius: 500 },
+  far: { width: 610, height: 610, right: -300, top: -120, backgroundColor: "rgba(226, 243, 252, 0.24)" },
+  meridian: { width: "55%", height: "100%", borderRadius: 500, borderWidth: 1, borderColor: "rgba(186, 224, 245, 0.16)", alignSelf: "center" },
+  equator: { position: "absolute", top: "34%", height: "32%", width: "100%", borderRadius: 500, borderWidth: 1, borderColor: "rgba(186, 224, 245, 0.16)" },
+  near: { width: 430, height: 430, left: -290, top: "48%", backgroundColor: "rgba(226, 243, 252, 0.18)", borderWidth: 28, borderColor: "rgba(240, 248, 253, 0.3)" },
+  innerOrbit: { margin: 36, flex: 1, borderRadius: 500, borderWidth: 1, borderColor: "rgba(186, 224, 245, 0.18)" },
+  horizon: { position: "absolute", top: "72%", left: "12%", width: "80%", height: 1, backgroundColor: "rgba(203, 230, 246, 0.22)" },
 });

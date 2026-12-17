@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hội An — Scroll-Driven Heritage & Culinary Journey</title>
+  <meta
+    name="description"
+    content="Explore Hội An Ancient Town through a scroll-driven visual journey across historic landmarks, glowing Hoài River lanterns, and signature local dishes."
+  />
+
+  <!-- Preconnect & Editorial Serif + Sans Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Preload Critical Hero Background -->
+  <link
+    rel="preload"
+    as="image"
+    href="./HoiAn/mainHoiAn.jpg"
+    imagesrcset="./HoiAn/mainHoiAn-sm.jpg 960w, ./HoiAn/mainHoiAn.jpg 1920w"
+    imagesizes="100vw"
+  />
+
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body class="is-loading">
+  <!-- Fail-safe script so the preloader never traps the user if a CDN is slow -->
+  <script>
+    window.__preloaderFallback = setTimeout(function () {
+      document.body.classList.remove("is-loading");
+      var loader = document.getElementById("preloader");
+      if (loader) loader.setAttribute("aria-hidden", "true");
+    }, 6500);
+  </script>
+
+  <a class="skip-link" href="#main-content">Skip journey banner to main content</a>
+
+  <!-- =========================================================
+       PRELOADER
+  ========================================================== -->
+  <div class="preloader" id="preloader" role="status" aria-live="polite">
+    <div class="preloader__inner">
+      <svg class="preloader__lantern" viewBox="0 0 64 80" aria-hidden="true">
+        <path d="M26 6h12v6H26zM28 68h8v5h-8zM32 73v7" stroke="currentColor" stroke-width="2" fill="none" />
+        <ellipse cx="32" cy="40" rx="22" ry="28" fill="none" stroke="currentColor" stroke-width="2.2" />
+        <ellipse cx="32" cy="40" rx="11" ry="28" fill="none" stroke="currentColor" stroke-width="1.4" opacity="0.65" />
+      </svg>
+      <p class="preloader__eyebrow">PREPARING YOUR JOURNEY</p>
+      <p class="preloader__title">Hội An Ancient Town</p>
+      <div class="preloader__bar" aria-hidden="true">
+        <span class="preloader__bar-fill" id="preloaderFill"></span>
+      </div>
+      <p class="preloader__pct" id="preloaderPct">0%</p>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       PINNED SCROLL-DRIVEN HERO BANNER (100vw x 100dvh)
+  ========================================================== -->
+  <header class="hero-pin-wrap" id="heroPinWrap">
+    <section
+      class="hero"
+      id="heroBanner"
+      aria-label="Hoi An scroll-driven travel journey"
+    >
+      <!-- LAYER 0 (BACKGROUND): Scroll Parallax Wrapper + 20s Ken Burns Loop -->
+      <div class="hero__bg-parallax" id="heroBgParallax">
+        <div class="hero__bg-kenburns" id="heroBgKenBurns">
+          <img
+            id="heroBgImg"
+            class="hero__bg-img"
+            src="./HoiAn/mainHoiAn.jpg"
+            srcset="./HoiAn/mainHoiAn-sm.jpg 960w, ./HoiAn/mainHoiAn.jpg 1920w"
+            sizes="100vw"
+            alt="Panoramic sunset view of Hoi An Ancient Town along the Hoai River with yellow heritage houses and glowing lantern boats"
+            decoding="async"
+            fetchpriority="high"
+          />
+        </div>
+      </div>
+
+      <!-- Soft dark gradient overlay (rgba(0,0,0,.3) -> transparent -> warm dusk base) -->
+      <div class="hero__scrim" aria-hidden="true"></div>
+
+      <!-- LAYER 1 (MIDGROUND PARALLAX): Drifting river mist & warm sunset clouds -->
+      <div class="parallax-layer parallax-layer--clouds" id="parallaxClouds" aria-hidden="true">
+        <div class="cloud cloud--one"></div>
+        <div class="cloud cloud--two"></div>
+        <div class="cloud cloud--three"></div>
+      </div>
+
+      <!-- LAYER 2 (MID-FOREGROUND PARALLAX): Floating silk lanterns -->
+      <div class="parallax-layer parallax-layer--lanterns" id="parallaxLanterns" aria-hidden="true">
+        <span class="floating-lantern floating-lantern--1"></span>
+        <span class="floating-lantern floating-lantern--2"></span>
+        <span class="floating-lantern floating-lantern--3"></span>
+        <span class="floating-lantern floating-lantern--4"></span>
+        <span class="floating-lantern floating-lantern--5"></span>
+      </div>
+
+      <!-- LAYER 3 (FOREGROUND PARALLAX): Tropical river palm silhouettes -->
+      <div class="parallax-layer parallax-layer--palms" id="parallaxPalms" aria-hidden="true">
+        <svg class="palm palm--left" viewBox="0 0 260 320" fill="none">
+          <path
+            d="M-20 30C45 24 115 48 182 95C118 82 56 86 -18 108Z"
+            fill="rgba(8, 12, 10, 0.46)"
+          />
+          <path
+            d="M-25 85C42 92 108 128 158 186C96 160 38 154 -22 164Z"
+            fill="rgba(8, 12, 10, 0.36)"
+          />
+        </svg>
+        <svg class="palm palm--right" viewBox="0 0 260 320" fill="none">
+          <path
+            d="M280 24C210 22 140 50 76 102C140 86 204 88 278 110Z"
+            fill="rgba(8, 12, 10, 0.44)"
+          />
+          <path
+            d="M284 88C218 96 156 132 106 192C168 164 224 158 282 168Z"
+            fill="rgba(8, 12, 10, 0.34)"
+          />
+        </svg>
+      </div>
+
+      <!-- STAGE TRANSITION FX: Warm golden lantern flash & sweeping light streak -->
+      <div class="stage-flash" id="stageFlash" aria-hidden="true">
+        <div class="lantern-streak" id="lanternStreak"></div>
+      </div>
+
+      <!-- TOP BAR -->
+      <div class="hero__topbar">
+        <span class="hero__brand">VIETNAM HERITAGE · QUẢNG NAM</span>
+        <span class="hero__hint">Scroll / Swipe / ↑↓ Keys · Click a Polaroid for Details</span>
+      </div>
+
+      <!-- MAIN STAGE GRID: Left Landmark Polaroid · Center Title · Right Dish Polaroid -->
+      <div class="hero__stage" id="heroStage">
+        <!-- LEFT: Landmark Polaroid Frame -->
+        <div class="polaroid-mover polaroid-mover--landmark" id="landmarkMover">
+          <div class="polaroid-slot" id="landmarkSlot">
+            <article
+              class="polaroid polaroid--landmark"
+              id="landmarkCard"
+              data-frame-kind="landmark"
+              role="button"
+              tabindex="0"
+              aria-haspopup="dialog"
+              aria-label="Inspect landmark details: Japanese Covered Bridge"
+            >
+              <div class="polaroid__media">
+                <img
+                  id="landmarkImg"
+                  class="polaroid__img"
+                  src="./HoiAn/chuaCau.jpg"
+                  srcset="./HoiAn/chuaCau-sm.jpg 540w, ./HoiAn/chuaCau.jpg 1000w"
+                  sizes="(max-width: 767px) 76vw, 28vw"
+                  alt="Japanese Covered Bridge in Hoi An Ancient Town"
+                />
+                <span class="polaroid__badge">Landmark</span>
+              </div>
+              <div class="polaroid__caption">
+                <span class="polaroid__kicker" id="landmarkKicker">STOP 01 · HERITAGE</span>
+                <h3 class="polaroid__title" id="landmarkCaption">Japanese Covered Bridge</h3>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <!-- CENTER: Split-Text Display Title & Stage Story -->
+        <div class="hero__center" id="heroCenter">
+          <p class="hero__eyebrow" id="stageEyebrow">STAGE 01 OF 03 · TIMELESS LANTERN PORT</p>
+          <h1 class="hero__title" id="heroMainTitle" aria-label="HOI AN">HOI AN</h1>
+          <div class="hero__subtitle-mask">
+            <h2 class="hero__stage-name" id="stageTitle">Japanese Covered Bridge</h2>
+          </div>
+          <p class="hero__tagline" id="stageTagline">
+            Where four centuries of river trade, golden shophouses, and silk lanterns meet along the Hoài River.
+          </p>
+          <div class="hero__scroll-cue" aria-hidden="true">
+            <span class="hero__scroll-line"></span>
+            <span>Scroll to travel</span>
+          </div>
+        </div>
+
+        <!-- RIGHT: Signature Dish Polaroid Frame -->
+        <div class="polaroid-mover polaroid-mover--dish" id="dishMover">
+          <div class="polaroid-slot" id="dishSlot">
+            <article
+              class="polaroid polaroid--dish"
+              id="dishCard"
+              data-frame-kind="dish"
+              role="button"
+              tabindex="0"
+              aria-haspopup="dialog"
+              aria-label="Inspect signature dish details: Cao Lầu Noodles"
+            >
+              <div class="polaroid__media">
+                <img
+                  id="dishImg"
+                  class="polaroid__img"
+                  src="./HoiAn/caoLau.jpg"
+                  srcset="./HoiAn/caoLau-sm.jpg 480w, ./HoiAn/caoLau.jpg 900w"
+                  sizes="(max-width: 767px) 64vw, 23vw"
+                  alt="Signature Hoi An dish Cao Lầu noodles"
+                />
+                <span class="polaroid__badge polaroid__badge--warm">Local Taste</span>
+              </div>
+              <div class="polaroid__caption">
+                <span class="polaroid__kicker" id="dishKicker">SIGNATURE DISH</span>
+                <h3 class="polaroid__title" id="dishCaption">Cao Lầu Hội An</h3>
+              </div>
+            </article>
+          </div>
+        </div>
+      </div>
+
+      <!-- PROGRESS INDICATOR (Dots + Gliding Lantern Boat Icon) -->
+      <nav
+        class="journey-progress"
+        id="journeyProgress"
+        aria-label="Travel journey stages"
+      >
+        <div class="journey-progress__counter" id="progressCounter" aria-live="polite">
+          01 / 03
+        </div>
+        <div class="journey-progress__rail" id="progressRail">
+          <div class="journey-progress__track" aria-hidden="true">
+            <span class="journey-progress__fill" id="progressFill"></span>
+          </div>
+          <!-- Small Wooden Lantern Boat Icon Gliding Along Progress -->
+          <div class="journey-progress__vessel" id="progressVessel" aria-hidden="true" title="Current journey position">
+            <svg viewBox="0 0 28 20" width="22" height="16" fill="none">
+              <path
+                d="M2 12L6 17H22L26 12C20 13.4 8 13.4 2 12Z"
+                fill="#F6C467"
+              />
+              <circle cx="14" cy="7.5" r="3.5" fill="#FFF3D1" />
+              <circle cx="14" cy="7.5" r="5.5" fill="rgba(246,196,103,0.35)" />
+            </svg>
+          </div>
+          <div class="journey-progress__dots" id="progressDots">
+            <!-- Populated dynamically from BANNER_CONFIG.spots -->
+          </div>
+        </div>
+      </nav>
+    </section>
+  </header>
+
+  <!-- =========================================================
+       SHARED-ELEMENT FLIP DETAIL MODAL ("Hoa Kit" Style)
+  ========================================================== -->
+  <div
+    class="detail-modal"
+    id="detailModal"
+    role="dialog"
+    aria-modal="true"
+    aria-hidden="true"
+    aria-labelledby="detailTitle"
+  >
+    <div class="detail-modal__backdrop" id="detailBackdrop"></div>
+
+    <div class="detail-modal__dialog" id="detailDialog">
+      <button
+        type="button"
+        class="detail-modal__close"
+        id="detailCloseBtn"
+        aria-label="Close detail panel"
+      >
+        <span aria-hidden="true">&times;</span>
+      </button>
+
+      <!-- Target container where the clicked Polaroid FLIES via GSAP Flip -->
+      <div class="detail-modal__media-target" id="detailMediaTarget"></div>
+
+      <!-- Info Panel sliding/fading in beside the straightened Polaroid -->
+      <div class="detail-modal__info" id="detailInfoPanel">
+        <span class="detail-modal__tag" id="detailCategoryTag">HISTORIC LANDMARK</span>
+        <h2 class="detail-modal__title" id="detailTitle">Japanese Covered Bridge</h2>
+        <p class="detail-modal__subtitle" id="detailSubtitle">Chùa Cầu · 17th-Century Heritage Symbol</p>
+        <p class="detail-modal__desc" id="detailDesc"></p>
+
+        <div class="detail-modal__notes">
+          <h3 class="detail-modal__notes-heading" id="detailNotesHeading">History &amp; Architecture Notes</h3>
+          <p class="detail-modal__notes-copy" id="detailNotesCopy"></p>
+        </div>
+
+        <dl class="detail-modal__meta">
+          <div class="detail-modal__meta-item">
+            <dt id="detailHoursLabel">Opening Hours</dt>
+            <dd id="detailHoursValue">—</dd>
+          </div>
+          <div class="detail-modal__meta-item">
+            <dt id="detailPriceLabel">Ticket / Price</dt>
+            <dd id="detailPriceValue">—</dd>
+          </div>
+          <div class="detail-modal__meta-item detail-modal__meta-item--wide">
+            <dt>Address</dt>
+            <dd id="detailAddressValue">—</dd>
+          </div>
+        </dl>
+
+        <div class="detail-modal__actions">
+          <a
+            id="detailMapLink"
+            class="btn-map"
+            href="https://maps.google.com/?q=Hoi+An"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <svg viewBox="0 0 20 20" width="17" height="17" fill="none" aria-hidden="true">
+              <path
+                d="M10 18s6-5.2 6-10a6 6 0 10-12 0c0 4.8 6 10 6 10z"
+                stroke="currentColor"
+                stroke-width="1.8"
+              />
+              <circle cx="10" cy="8" r="2.2" stroke="currentColor" stroke-width="1.8" />
+            </svg>
+            <span>View on map</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MAIN WEBSITE CONTENT (Unpins cleanly after final stage)
+  ========================================================== -->
+  <main class="main-site" id="main-content">
+    <section class="main-site__intro" id="mainSiteIntro">
+      <div class="main-site__container">
+        <p class="main-site__eyebrow">CONTINUE YOUR DISCOVERY · MAIN WEBSITE CONTENT</p>
+        <h2 class="main-site__heading">Plan Your Unhurried Days in Hội An</h2>
+        <p class="main-site__lead">
+          You have completed the visual river journey across Hội An’s signature landmarks and culinary icons.
+          Scroll back up anytime to re-enter the pinned showcase at the final stop, or continue exploring curated itineraries below.
+        </p>
+
+        <div class="main-site__grid">
+          <article class="story-card">
+            <img
+              class="story-card__img"
+              src="./HoiAn/chuaCau-sm.jpg"
+              srcset="./HoiAn/chuaCau-sm.jpg 540w, ./HoiAn/chuaCau.jpg 1000w"
+              sizes="(max-width: 767px) 92vw, 30vw"
+              loading="lazy"
+              decoding="async"
+              alt="Morning light on the Japanese Covered Bridge"
+            />
+            <div class="story-card__body">
+              <span class="story-card__tag">MORNING WALK · 06:30 AM</span>
+              <h3>Dawn Over Trần Phú &amp; Nguyễn Thị Minh Khai</h3>
+              <p>
+                Walk the quiet cobbles before lantern shops open, cross the Japanese Covered Bridge in soft amber light, and sip phin coffee beside the canal.
+              </p>
+            </div>
+          </article>
+
+          <article class="story-card">
+            <img
+              class="story-card__img"
+              src="./HoiAn/phucKien-sm.jpg"
+              srcset="./HoiAn/phucKien-sm.jpg 540w, ./HoiAn/phucKien.jpg 1000w"
+              sizes="(max-width: 767px) 92vw, 30vw"
+              loading="lazy"
+              decoding="async"
+              alt="Ornate triple-arched gate of Phuc Kien Assembly Hall"
+            />
+            <div class="story-card__body">
+              <span class="story-card__tag">MIDDAY HERITAGE · 11:30 AM</span>
+              <h3>Merchant Guildhalls &amp; Turmeric Chicken Rice</h3>
+              <p>
+                Admire incense spirals inside Phúc Kiến Assembly Hall before sitting down for fragrant Cơm Gà Hội An tossed with Vietnamese coriander and papaya slaw.
+              </p>
+            </div>
+          </article>
+
+          <article class="story-card">
+            <img
+              class="story-card__img"
+              src="./HoiAn/hoiAnLanterns-sm.jpg"
+              srcset="./HoiAn/hoiAnLanterns-sm.jpg 540w, ./HoiAn/hoiAnLanterns.jpg 1000w"
+              sizes="(max-width: 767px) 92vw, 30vw"
+              loading="lazy"
+              decoding="async"
+              alt="Glowing silk lanterns reflected on the Hoai River at night"
+            />
+            <div class="story-card__body">
+              <span class="story-card__tag">EVENING BY WATER · 06:00 PM</span>
+              <h3>Sampan Lantern Drift on the Hoài River</h3>
+              <p>
+                Board a wooden sampan at dusk, release a paper lotus candle onto the water, and end the night with crispy charcoal-toasted Bánh Mì.
+              </p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- GSAP 3 + ScrollTrigger + Flip (CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/Flip.min.js"></script>
+  <script src="./main.js"></script>
+</body>
+</html>

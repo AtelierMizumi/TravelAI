@@ -1,0 +1,32 @@
+{
+  "id": "golden-bridge",
+  "name": "Cầu Vàng — Bà Nà Hills",
+  "location": "Đà Nẵng, Việt Nam",
+  "description": "Cây cầu đi bộ trên độ cao 1.414 m nổi tiếng với đôi bàn tay đá khổng lồ nâng đỡ giữa biển mây.",
+  "splatUrl": null,
+  "meshUrl": null,
+  "collisionUrl": null,
+  "panoramaUrl": "/images/journey/02-ba-na-clouds.jpg",
+  "depthMapUrl": "/images/journey/02-ba-na-clouds-depth.png",
+  "thumbnailUrl": "/images/journey/02-ba-na-clouds.jpg",
+  "cameraStartPosition": [0.2, -0.03, 0.34],
+  "cameraStartRotation": [-0.015, -0.09, 0],
+  "walkableBounds": {
+    "min": [-0.85, -0.35, -1.05],
+    "max": [0.85, 0.45, 0.65]
+  },
+  "observationPoints": [
+    {
+      "id": "ba-na-ascent",
+      "name": "Cầu Vàng trên tầng mây",
+      "lat": 15.995,
+      "lng": 107.9963,
+      "panoramaUrl": "/images/journey/02-ba-na-clouds.jpg",
+      "depthMapUrl": "/images/journey/02-ba-na-clouds-depth.png"
+    }
+  ],
+  "landmarks": [],
+  "assetStatus": "pending_splat_and_mesh",
+  "assetLicense": "CC BY-SA 4.0",
+  "sourceAttribution": "Vivu Vietnam · Wikimedia Commons"
+}

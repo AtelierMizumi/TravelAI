@@ -51,7 +51,6 @@ export interface InitHeroJourneyOptions {
   initialStageIndex?: number;
   deepLink?: HeroDeepLink | null;
   userState?: HeroUserState;
-  forceFlat?: boolean;
   onFinish?: () => void;
   onHeroActiveChange?: (active: boolean) => void;
   onDestChange?: (index: number, dest: HeroDestination) => void;
@@ -60,11 +59,8 @@ export interface InitHeroJourneyOptions {
 }
 
 export interface HeroJourneyController {
-  mode: "hero" | "page";
-  isFlat: boolean;
   destroy: () => void;
   scrollToSection: (targetId: string) => void;
-  setStage: (index: number) => void;
   selectLandmark: (index: number) => void;
   selectDish: (index: number) => void;
   dismissSelection: () => void;

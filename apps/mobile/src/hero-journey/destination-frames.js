@@ -1,242 +1,580 @@
 /* =====================================================================
-   SHARED DESTINATION FRAMES CONTROLLER (mode: 'hero' | 'page')
-   - Single WebGLRenderer canvas drives both rails (landmarks left, dishes right)
-   - Automatic flat-DOM fallback (?flat=1, coarse/small viewport, or WebGL error)
-   - Single gsap.ticker loop (zero standalone rAF); full cleanup in destroy()
+   SHARED DESTINATION FRAMES ENGINE  — 1 COMPONENT CHO CẢ HERO & DESTINATION PAGE
+   - mode: 'hero' (toàn màn hình, pin, tiêu đề lớn, điều hướng nhiều điểm đến)
+   - mode: 'page' (section ~88dvh trên trang địa danh, không pin, không intro/wipe)
+   - 1 WebGLRenderer cho cả 2 ray (landmarks trái, dishes phải), dự phòng DOM phẳng
+   - 1 đồng hồ gsap.ticker (Lenis + Three.js + Petals + FPS monitor), không rAF thừa
    ===================================================================== */
 import { ensureGsapRegistered } from './gsap-runtime.js';
+import { getSiteLenis } from './site-lenis.js';
 import { TRIP } from './data.js';
-import { $, escapeHtml, isReducedMotion, splitChars } from './utils.js';
-import { applyImageSource } from './images.js';
-import { createDualFrames3D } from './frames3d.js';
-import {
-  createDualFlatFrames,
-  normalizeRailItems,
-  renderFrameImgMarkup,
-  shouldUseFlatFrames
-} from './flat-frames.js';
+import { $, $$, isReducedMotion } from './utils.js';
+import { applyImageSource, resolveResponsiveAsset } from './images.js';
+import { createFpsMonitor, resolveInitialQualityProfile } from './quality.js';
 import { createPetals } from './petals.js';
-import {
-  buildIntroMarkup,
-  createHeroGlow,
-  createKenBurnsController,
-  playCircularReveal,
-  shouldSkipIntro
-} from './intro-layout.js';
 import { createThread } from './thread.js';
 import { createJourney } from './journey.js';
+import { createDetail } from './detail.js';
 import { createTour } from './tour.js';
-import { buildDetailMarkup, createDetail } from './detail.js';
-import { buildCardViewModel, createFocusRestorer } from './detail-helpers.js';
 
-function buildMarkup({ mode, skipIntro }) {
-  const isHero = mode !== 'page';
-  return `
-    ${isHero && !skipIntro ? buildIntroMarkup(TRIP) : ''}
-    <section class="hj-stage ${isHero ? 'hj-stage--hero' : 'hj-stage--page'}" data-mode="${isHero ? 'hero' : 'page'}">
-      <div class="hj-bgwrap" aria-hidden="true">
-        <div class="hj-bg">
-          <img class="hj-bg__img" alt="" decoding="async" />
-          <div class="hj-bg__scrim"></div>
-        </div>
-        ${isHero ? '<div class="hj-wipe"><img class="hj-bg__img hj-bg-wipe" alt="" decoding="async" /></div>' : ''}
-      </div>
+const INTRO_SESSION_KEY = 'travelai_hj_intro_seen_v1';
 
-      ${isHero ? `
-      <div class="hj-px hj-px--clouds" aria-hidden="true"></div>
-      <div class="hj-px hj-px--mist" aria-hidden="true"></div>
-      <div class="hj-px hj-px--lanterns" aria-hidden="true">
-        <span class="hj-orb hj-orb--1"></span>
-        <span class="hj-orb hj-orb--2"></span>
-        <span class="hj-orb hj-orb--3"></span>
-      </div>
-      <svg class="hj-ring" aria-hidden="true">
-        <circle class="hj-ring-g" r="0"/>
-        <circle class="hj-ring-c" r="0"/>
-      </svg>
-      <nav class="hj-jrail" aria-label="Các chặng điểm đến">
-        <svg class="hj-jrail__svg" preserveAspectRatio="none">
-          <path class="hj-thread-glow"/>
-          <path class="hj-thread-path"/>
-        </svg>
-        <div class="hj-jrail__boat" aria-hidden="true">
-          <svg viewBox="0 0 24 14" width="18" height="11">
-            <path d="M2 8.5 Q12 13.5 22 8.5 L19 5.5 L5 5.5 Z" fill="currentColor"/>
-            <circle cx="12" cy="4" r="2.3" fill="#FFF7DE"/>
-          </svg>
-        </div>
-        <ol class="hj-jrail__dots"></ol>
-      </nav>` : ''}
-
-      <canvas class="hj-frames-canvas" aria-hidden="true"></canvas>
-
-      <div class="hj-rail hj-rail--left" role="region" aria-label="Thắng cảnh">
-        <div class="hj-rail__a11y"></div>
-        <div class="hj-rail__flat"></div>
-      </div>
-
-      <div class="hj-rail hj-rail--right" role="region" aria-label="Ẩm thực địa phương">
-        <div class="hj-rail__a11y"></div>
-        <div class="hj-rail__flat"></div>
-      </div>
-
-      <header class="hj-center">
-        ${isHero ? '<div class="hj-userbar" hidden></div>' : ''}
-        <p class="hj-kicker"></p>
-        <div class="hj-float">
-          <h1 class="hj-title">
-            <span class="hj-title-base"></span>
-            <span class="hj-title-lit" aria-hidden="true"></span>
-          </h1>
-        </div>
-        <p class="hj-sub"></p>
-        ${isHero ? '<p class="hj-hint">Bấm khung ảnh hai bên để xem · Cuộn xuống để đi tiếp</p>' : ''}
-        ${isHero ? '<nav class="hj-stage-nav" aria-label="Điểm đến nổi bật"></nav>' : ''}
-      </header>
-
-      <div class="hj-mrails" aria-label="Khám phá thắng cảnh và ẩm thực">
-        <div class="hj-mrail hj-mrail--left" data-side="left"></div>
-        <div class="hj-mrail hj-mrail--right" data-side="right"></div>
-      </div>
-
-      <article class="hj-card hj-icard" role="dialog" aria-modal="false" aria-live="polite" hidden>
-        <button type="button" class="hj-card__close hj-icard__x" aria-label="Đóng thẻ mô tả">&times;</button>
-        <span class="hj-card__kicker hj-icard__kicker"></span>
-        <h2 class="hj-card__title hj-icard__name"></h2>
-        <p class="hj-card__short hj-icard__short"></p>
-        <p class="hj-icard__story"></p>
-        <p class="hj-card__meta hj-icard__meta"></p>
-        <div class="hj-card__actions hj-icard__actions"></div>
-        <div class="hj-icard__quota hj-ic-quota" hidden></div>
-      </article>
-
-      ${isHero ? `<button class="hj-autoplay" type="button"><span class="hj-autoplay__dot"></span>Tự chạy</button>
-      <p class="hj-scroll" aria-hidden="true"><span></span>Cuộn du hành</p>` : ''}
-    </section>
-    ${buildDetailMarkup()}
-  `;
+function escapeHtml(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
-function detectWebGLSupport() {
-  if (typeof document === 'undefined') return false;
-  try {
-    const probe = document.createElement('canvas');
-    return Boolean(probe.getContext?.('webgl2') || probe.getContext?.('webgl'));
-  } catch {
-    return false;
+// Image fallback chain: original URL on first error, then a placeholder. Attached as
+// listeners after markup insertion so no JS is ever built from data (no inline on* handlers).
+function wireImageFallbacks(container) {
+  if (!container) return;
+  container.querySelectorAll('img[data-placeholder-src]').forEach(img => {
+    img.addEventListener('error', () => {
+      if (img.dataset.fallbackStage === '0' && img.dataset.fallbackSrc) {
+        img.dataset.fallbackStage = '1';
+        img.removeAttribute('srcset');
+        img.src = img.dataset.fallbackSrc;
+        return;
+      }
+      if (img.dataset.fallbackStage === 'final') return;
+      img.dataset.fallbackStage = 'final';
+      img.removeAttribute('srcset');
+      img.src = img.dataset.placeholderSrc;
+    });
+  });
+}
+
+function makeUpdatingPlaceholder(kindLabel) {
+  return {
+    id: `updating-${kindLabel}`,
+    name: 'Đang cập nhật',
+    img: '',
+    isPlaceholder: true,
+    short: `Dữ liệu ${kindLabel} cho điểm đến này đang được đội ngũ TravelAI bổ sung.`,
+    desc: `Bạn vẫn có thể xem bản đồ, hỏi trợ lý AI hoặc đặt tour/khách sạn trong tỉnh bên dưới.`,
+    history: 'Nội dung di sản sẽ tự động hiển thị ngay khi được thêm từ hệ thống.',
+    taste: 'Đặc sản địa phương đang được cập nhật từ dữ liệu vùng miền.',
+    hours: 'Đang cập nhật',
+    price: 'Đang cập nhật',
+    whereToEat: 'Đang cập nhật',
+    address: 'Việt Nam'
+  };
+}
+
+function normalizeRailItems(items, kindLabel) {
+  const valid = (Array.isArray(items) ? items : []).filter(Boolean);
+  if (valid.length > 0) return valid;
+  return [makeUpdatingPlaceholder(kindLabel)];
+}
+
+function renderFrameImgMarkup(it) {
+  if (it.isPlaceholder || !it.img) {
+    if (!it.isPlaceholder && !it.img && typeof console !== 'undefined') {
+      console.warn('[TravelAI Hero] Missing image for item:', it.id || it.name);
+    }
+    return `<span class="hj-pframe__img" aria-hidden="true" style="display:grid;place-items:center;padding:8px;font-size:11px;color:var(--hero-frame-ink);opacity:0.75;">Đang cập nhật ảnh</span>`;
   }
+  const asset = resolveResponsiveAsset(it.img, it.name);
+  const srcsetAttr = asset.srcset ? ` srcset="${escapeHtml(asset.srcset)}" sizes="(max-width:767px) 44vw, 18vw"` : '';
+  const blurBg = asset.blurSrc ? ` style="background-image:url('${escapeHtml(asset.blurSrc)}');background-size:cover"` : '';
+  return `<span class="hj-pframe__img"${blurBg}><img src="${escapeHtml(asset.src)}"${srcsetAttr} alt="${escapeHtml(it.name)}" loading="lazy" decoding="async" data-fallback-stage="0" data-fallback-src="${escapeHtml(asset.originalSrc !== asset.src ? asset.originalSrc : '')}" data-placeholder-src="${escapeHtml(resolveResponsiveAsset('', it.name).src)}"></span>`;
+}
+
+function renderMobileImgMarkup(it) {
+  if (it.isPlaceholder || !it.img) {
+    if (!it.isPlaceholder && !it.img && typeof console !== 'undefined') {
+      console.warn('[TravelAI Hero] Missing image for mobile item:', it.id || it.name);
+    }
+    return `<span class="hj-mframe__img" aria-hidden="true" style="display:grid;place-items:center;padding:6px;font-size:10px;color:var(--hero-frame-ink);opacity:0.75;">Đang cập nhật ảnh</span>`;
+  }
+  const asset = resolveResponsiveAsset(it.img, it.name);
+  const srcsetAttr = asset.srcset ? ` srcset="${escapeHtml(asset.srcset)}" sizes="44vw"` : '';
+  return `<span class="hj-mframe__img"><img src="${escapeHtml(asset.src)}"${srcsetAttr} alt="${escapeHtml(it.name)}" loading="lazy" decoding="async" data-fallback-stage="0" data-fallback-src="${escapeHtml(asset.originalSrc !== asset.src ? asset.originalSrc : '')}" data-placeholder-src="${escapeHtml(resolveResponsiveAsset('', it.name).src)}"></span>`;
+}
+
+function markPressed(container, activeIdx) {
+  if (!container) return;
+  container.querySelectorAll('[data-i]').forEach(el => {
+    const on = +el.dataset.i === activeIdx;
+    el.classList.toggle('is-on', on);
+    el.setAttribute('aria-pressed', String(on));
+  });
+}
+
+function createDualFlatFrames({
+  leftContainer,
+  rightContainer,
+  leftItems,
+  rightItems,
+  onPickLeft,
+  onPickRight,
+  onLand
+}) {
+  const { gsap } = ensureGsapRegistered();
+  const reduceMotion = isReducedMotion();
+  const state = {
+    left: { el: leftContainer, items: normalizeRailItems(leftItems, 'thắng cảnh'), presented: -1, onPick: onPickLeft },
+    right: { el: rightContainer, items: normalizeRailItems(rightItems, 'ẩm thực'), presented: -1, onPick: onPickRight }
+  };
+
+  function renderSide(sideKey) {
+    const st = state[sideKey];
+    if (!st.el) return;
+    st.el.innerHTML = st.items
+      .map(
+        (it, i) => `
+      <button type="button" class="hj-pframe ${it.isSponsored ? 'hj-pframe--sponsored' : ''} ${it.isPlaceholder ? 'hj-pframe--placeholder' : ''}" data-i="${i}" aria-pressed="false">
+        <span class="hj-pframe__pin" aria-hidden="true"></span>
+        ${it.isSponsored ? `<span class="hj-pframe__tag">${escapeHtml(it.sponsoredBadge || 'Tài trợ')}</span>` : ''}
+        ${renderFrameImgMarkup(it)}
+        <span class="hj-pframe__cap">${escapeHtml(it.name)}</span>
+      </button>`
+      )
+      .join('');
+    wireImageFallbacks(st.el);
+  }
+
+  renderSide('left');
+  renderSide('right');
+
+  const bindSideClick = (sideKey) => e => {
+    const b = e.target.closest('.hj-pframe');
+    if (b) {
+      e.stopPropagation();
+      state[sideKey].onPick(+b.dataset.i);
+    }
+  };
+  const onLeftClick = bindSideClick('left');
+  const onRightClick = bindSideClick('right');
+  leftContainer?.addEventListener('click', onLeftClick);
+  rightContainer?.addEventListener('click', onRightClick);
+
+  function present(sideKey, i) {
+    const otherSide = sideKey === 'left' ? 'right' : 'left';
+    if (i >= 0 && state[otherSide].presented >= 0) present(otherSide, -1);
+
+    const st = state[sideKey];
+    if (!st.el || i === st.presented) return;
+    st.presented = i;
+    const isLeft = sideKey === 'left';
+
+    [...st.el.querySelectorAll('.hj-pframe')].forEach((el, k) => {
+      const on = k === i;
+      const behind = i >= 0 && !on;
+      el.classList.toggle('is-on', on);
+      el.setAttribute('aria-pressed', String(on));
+      // Animate ONLY transform and opacity (no blur filter animations)
+      gsap.to(el, {
+        x: on ? (isLeft ? 74 : -74) : 0,
+        y: behind ? (k < i ? -12 : 12) : 0,
+        scale: on ? 1.12 : behind ? 0.92 : 1,
+        rotation: on ? 0 : isLeft ? -4 : 4,
+        opacity: behind ? 0.56 : 1,
+        duration: reduceMotion ? 0.28 : 0.65,
+        ease: on ? 'back.out(1.4)' : 'power3.out'
+      });
+      if (on && onLand) {
+        const r = el.getBoundingClientRect();
+        gsap.delayedCall(0.32, () => onLand(r.left + r.width / 2, r.top + r.height / 2, st.items[k]));
+      }
+    });
+  }
+
+  return {
+    step() {},
+    resize() {},
+    setVisible() {},
+    setPaused() {},
+    applyQuality() {},
+    setScrollPush() {},
+    present,
+    flyOut() {
+      present('left', -1);
+      present('right', -1);
+      if (leftContainer) {
+        gsap.to(leftContainer.querySelectorAll('.hj-pframe'), {
+          x: -140, rotation: -16, opacity: 0, duration: 0.35, stagger: 0.03, ease: 'power3.in'
+        });
+      }
+      if (rightContainer) {
+        gsap.to(rightContainer.querySelectorAll('.hj-pframe'), {
+          x: 140, rotation: 16, opacity: 0, duration: 0.35, stagger: 0.03, ease: 'power3.in'
+        });
+      }
+    },
+    dropIn(sideKey, nextItems) {
+      const kindLabel = sideKey === 'right' ? 'ẩm thực' : 'thắng cảnh';
+      const st = state[sideKey === 'right' ? 'right' : 'left'];
+      if (!st) return;
+      st.items = normalizeRailItems(nextItems, kindLabel);
+      st.presented = -1;
+      renderSide(sideKey === 'right' ? 'right' : 'left');
+      if (st.el) {
+        const rot = sideKey === 'right' ? 4 : -4;
+        const startRot = sideKey === 'right' ? 12 : -12;
+        gsap.fromTo(
+          st.el.querySelectorAll('.hj-pframe'),
+          { y: -160, rotation: startRot, opacity: 0 },
+          { y: 0, rotation: rot, opacity: 1, duration: reduceMotion ? 0.4 : 1.0, stagger: 0.06, ease: 'back.out(1.3)' }
+        );
+      }
+    },
+    destroy() {
+      if (leftContainer) {
+        gsap.killTweensOf(leftContainer.querySelectorAll('.hj-pframe'));
+        leftContainer.removeEventListener('click', onLeftClick);
+      }
+      if (rightContainer) {
+        gsap.killTweensOf(rightContainer.querySelectorAll('.hj-pframe'));
+        rightContainer.removeEventListener('click', onRightClick);
+      }
+    }
+  };
+}
+
+function createMobileRow({ box, side = 'left', items: initialItems, kindLabel, onPick }) {
+  const { gsap } = ensureGsapRegistered();
+  const isLeft = side === 'left';
+  const tapGuard = new WeakMap();
+
+  function render(list) {
+    const safeList = normalizeRailItems(list, kindLabel);
+    box.innerHTML = safeList
+      .map(
+        (it, i) => `
+      <button type="button" class="hj-mframe ${it.isSponsored ? 'hj-mframe--sponsored' : ''} ${it.isPlaceholder ? 'hj-mframe--placeholder' : ''}" data-i="${i}" aria-pressed="false">
+        ${it.isSponsored ? `<span class="hj-mframe__tag">${escapeHtml(it.sponsoredBadge || 'Tài trợ')}</span>` : ''}
+        ${renderMobileImgMarkup(it)}
+        <span class="hj-mframe__cap">${escapeHtml(it.name)}</span>
+      </button>`
+      )
+      .join('');
+    wireImageFallbacks(box);
+  }
+  render(initialItems);
+
+  // Guard accidental tap when swiping > 8px
+  let dragMoved = false;
+  let downX = 0, downY = 0;
+  const onPointerDown = e => {
+    dragMoved = false;
+    downX = e.clientX;
+    downY = e.clientY;
+  };
+  const onPointerMove = e => {
+    if (Math.hypot(e.clientX - downX, e.clientY - downY) > 8) {
+      dragMoved = true;
+    }
+  };
+  const onClick = e => {
+    if (dragMoved) {
+      dragMoved = false;
+      return;
+    }
+    const b = e.target.closest('.hj-mframe');
+    if (b) {
+      e.stopPropagation();
+      onPick && onPick(+b.dataset.i);
+    }
+  };
+
+  box.addEventListener('pointerdown', onPointerDown, { passive: true });
+  box.addEventListener('pointermove', onPointerMove, { passive: true });
+  box.addEventListener('click', onClick);
+
+  return {
+    mark: activeIdx => markPressed(box, activeIdx),
+    flyOut: () => gsap.to(box.querySelectorAll('.hj-mframe'), { x: isLeft ? -48 : 48, opacity: 0, duration: 0.28, stagger: 0.03, ease: 'power2.in' }),
+    dropIn: newItems => {
+      render(newItems);
+      gsap.fromTo(box.querySelectorAll('.hj-mframe'), { y: -32, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, stagger: 0.05, ease: 'back.out(1.3)' });
+    },
+    destroy() {
+      gsap.killTweensOf(box.querySelectorAll('.hj-mframe'));
+      box.removeEventListener('pointerdown', onPointerDown);
+      box.removeEventListener('pointermove', onPointerMove);
+      box.removeEventListener('click', onClick);
+      void tapGuard;
+    }
+  };
+}
+
+function buildMarkup({ mode, skipIntro }) {
+  const isHero = mode === 'hero';
+  return `
+    ${isHero && !skipIntro ? `
+    <div class="hj-intro" aria-hidden="true">
+      <svg class="hj-intro__ring" viewBox="0 0 200 200"><circle cx="100" cy="100" r="92"/></svg>
+      <div class="hj-intro__mono"><span>${TRIP.mono[0]}</span><i>·</i><span>${TRIP.mono[1]}</span></div>
+      <p class="hj-intro__line">${TRIP.introLine}</p>
+    </div>` : ''}
+
+    ${isHero ? `<div class="hj-letterbox" aria-hidden="true"><i></i><i></i></div>` : ''}
+
+    <section class="hj-journey" aria-label="Khám phá thắng cảnh và ẩm thực bản địa">
+      <div class="hj-stage">
+        <div class="hj-bgwrap">
+          <img class="hj-bg hj-bg-main" alt="">
+          ${isHero ? `<div class="hj-wipe"><img class="hj-bg hj-bg-wipe" alt=""></div>` : ''}
+        </div>
+        <div class="hj-bg-theme-tint" aria-hidden="true"></div>
+        <div class="hj-shade" aria-hidden="true"></div>
+
+        ${isHero ? `
+        <div class="hj-px hj-px--clouds" aria-hidden="true"></div>
+        <div class="hj-px hj-px--mist" aria-hidden="true"></div>
+        <div class="hj-px hj-px--lanterns" aria-hidden="true">
+          <span class="hj-orb hj-orb--1"></span>
+          <span class="hj-orb hj-orb--2"></span>
+          <span class="hj-orb hj-orb--3"></span>
+        </div>
+        <svg class="hj-ring" aria-hidden="true">
+          <circle class="hj-ring-g" r="0"/>
+          <circle class="hj-ring-c" r="0"/>
+        </svg>
+        <nav class="hj-jrail" aria-label="Các chặng điểm đến">
+          <svg class="hj-jrail__svg" preserveAspectRatio="none">
+            <path class="hj-thread-glow"/>
+            <path class="hj-thread-path"/>
+          </svg>
+          <div class="hj-jrail__boat" aria-hidden="true">
+            <svg viewBox="0 0 24 14" width="18" height="11">
+              <path d="M2 8.5 Q12 13.5 22 8.5 L19 5.5 L5 5.5 Z" fill="currentColor"/>
+              <circle cx="12" cy="4" r="2.3" fill="#FFF7DE"/>
+            </svg>
+          </div>
+          <ol class="hj-jrail__dots"></ol>
+        </nav>` : ''}
+
+        <p class="hj-rail-col__tag hj-rail-col__tag--left"><span>Thắng cảnh</span></p>
+        <p class="hj-rail-col__tag hj-rail-col__tag--right"><span>Ẩm thực</span></p>
+        <canvas class="hj-stage-gl"></canvas>
+        <div class="hj-rail-a11y hj-left-a11y"></div>
+        <div class="hj-rail-a11y hj-right-a11y"></div>
+        <div class="hj-rail-flat hj-rail-flat--left" hidden></div>
+        <div class="hj-rail-flat hj-rail-flat--right" hidden></div>
+
+        <div class="hj-center">
+          <p class="hj-eyebrow hj-region"></p>
+          <div class="hj-float">
+            <h1 class="hj-title">
+              <span class="hj-title-base"></span>
+              <span class="hj-title-lit" aria-hidden="true"></span>
+            </h1>
+          </div>
+          <p class="hj-line"></p>
+          <p class="hj-hint">Bấm khung ảnh hai bên để xem${isHero ? ' · Cuộn xuống để đi tiếp' : ''}</p>
+          <div class="hj-userbar" hidden></div>
+        </div>
+
+        <div class="hj-mrails">
+          <div class="hj-mrail-group">
+            <p class="hj-mrail-group__lbl">Thắng cảnh tiêu biểu · vuốt ngang</p>
+            <div class="hj-mrail hj-left-mobile" role="region" aria-label="Thắng cảnh"></div>
+          </div>
+          <div class="hj-mrail-group">
+            <p class="hj-mrail-group__lbl">Ẩm thực đặc sản · vuốt ngang</p>
+            <div class="hj-mrail hj-right-mobile" role="region" aria-label="Ẩm thực"></div>
+          </div>
+        </div>
+
+        <article class="hj-icard" aria-live="polite" hidden>
+          <button class="hj-icard__x" type="button" aria-label="Đóng thẻ mô tả">×</button>
+          <p class="hj-icard__kicker"></p>
+          <h2 class="hj-icard__name"></h2>
+          <p class="hj-icard__short"></p>
+          <p class="hj-icard__story"></p>
+          <dl class="hj-icard__meta">
+            <div class="hj-ic-row-hours"><dt>Giờ mở cửa</dt><dd class="hj-ic-hours"></dd></div>
+            <div><dt>Chi phí</dt><dd class="hj-ic-price"></dd></div>
+            <div><dt class="hj-ic-where-lbl">Địa chỉ</dt><dd class="hj-ic-where"></dd></div>
+          </dl>
+          <div class="hj-icard__actions"></div>
+          <div class="hj-icard__quota hj-ic-quota" hidden></div>
+        </article>
+
+        ${isHero ? `<button class="hj-autoplay" type="button"><span class="hj-autoplay__dot"></span>Tự chạy</button>
+        <p class="hj-scroll" aria-hidden="true"><span></span>Cuộn du hành</p>
+        <div class="hj-hero-bottom-fade" aria-hidden="true"></div>` : ''}
+      </div>
+    </section>
+
+    <aside class="hj-detail hj-root" aria-hidden="true" data-lenis-prevent>
+      <div class="hj-detail__scrim" data-hj-close></div>
+      <div class="hj-detail__postcard" aria-hidden="true">
+        <span class="hj-dt-postcard-mono">Bưu thiếp · Hội An</span>
+        <p class="hj-dt-postcard-txt is-empty">Ghi vài dòng cảm nhận tại phố cổ…</p>
+        <i class="hj-detail__sign">— kỷ niệm hành trình</i>
+      </div>
+      <div class="hj-detail__panel" role="dialog" aria-modal="true" aria-labelledby="hjDtName">
+        <header class="hj-detail__head">
+          <p class="hj-eyebrow hj-dt-eyebrow">Hội An · Thắng cảnh</p>
+          <button class="hj-detail__x" type="button" data-hj-close aria-label="Đóng">×</button>
+        </header>
+        <div class="hj-detail__hero"><img class="hj-dt-img" alt=""></div>
+        <div>
+          <h3 class="hj-detail__title hj-dt-name" id="hjDtName">—</h3>
+          <p class="hj-detail__short hj-dt-short"></p>
+          <p class="hj-detail__desc hj-dt-desc"></p>
+        </div>
+        <div class="hj-detail__box">
+          <p class="hj-label hj-dt-story-lbl">Câu chuyện &amp; lịch sử</p>
+          <p class="hj-detail__txt hj-dt-story"></p>
+        </div>
+        <div class="hj-detail__grid">
+          <div class="hj-detail__box">
+            <p class="hj-label hj-dt-where-lbl">Giờ mở cửa</p>
+            <p class="hj-detail__txt hj-dt-where"></p>
+          </div>
+          <div class="hj-detail__box">
+            <p class="hj-label">Chi phí tham khảo</p>
+            <p class="hj-detail__txt hj-dt-price"></p>
+          </div>
+        </div>
+        <div class="hj-detail__box hj-dt-addr-grp">
+          <p class="hj-label">Địa chỉ</p>
+          <p class="hj-detail__txt hj-dt-addr"></p>
+        </div>
+        <div class="hj-detail__box hj-dt-member-box" hidden></div>
+        <div class="hj-icard__quota hj-dt-quota" hidden></div>
+        <label class="hj-detail__box">
+          <span class="hj-label">Viết lên bưu thiếp kỷ niệm</span>
+          <textarea class="hj-dt-note" maxlength="140" rows="2" placeholder="Ghi vài dòng cảm nhận tại phố cổ…"></textarea>
+        </label>
+        <footer class="hj-detail__foot"></footer>
+      </div>
+    </aside>
+  `;
 }
 
 export function initDestinationFrames({
   root,
   scroller = null,
+  content = null,
   mode = 'hero',
   destinations,
   destination = null,
   initialStageIndex = 0,
   deepLink = null,
   userState = {},
-  forceFlat = false,
-  createFrames3D = createDualFrames3D,
-  createScrollTrigger,
+  onFinish = () => {},
   onHeroActiveChange = () => {},
   onDestChange = () => {},
-  onFinish = () => {},
   onSponsoredImpression = () => {},
-  onNavigate = () => {},
-  onSelect = () => {}
+  onNavigate = () => {}
 } = {}) {
   const noopCtrl = {
-    mode: mode === 'page' ? 'page' : 'hero',
-    isFlat: true,
     destroy() {},
     scrollToSection() {},
-    setStage() {},
     selectLandmark() {},
     selectDish() {},
     dismissSelection() {},
     refreshUserState() {},
-    syncData() {},
-    getState() {
-      return {
-        mode: mode === 'page' ? 'page' : 'hero',
-        stageIndex: 0,
-        selected: null,
-        isFlat: true,
-        destroyed: true
-      };
-    }
+    setQualityTier() {}
   };
-
   if (!root || typeof window === 'undefined') return noopCtrl;
 
   const isHero = mode !== 'page';
-  const normalizedMode = isHero ? 'hero' : 'page';
-  const { gsap } = ensureGsapRegistered();
+  const { gsap, ScrollTrigger } = ensureGsapRegistered();
   const reduceMotion = isReducedMotion();
-
-  let list = destination
+  const D = destination
     ? [destination]
     : Array.isArray(destinations) && destinations.length
-      ? [...destinations]
-      : [...TRIP.destinations];
-
-  let stageIndex = Math.max(
+      ? destinations
+      : TRIP.destinations;
+  const params = new URLSearchParams(window.location.search);
+  const startStageIndex = Math.max(
     0,
     Math.min(
-      list.length - 1,
+      D.length - 1,
       deepLink && typeof deepLink.destIndex === 'number' ? deepLink.destIndex : initialStageIndex
     )
   );
   let currentUserState = { ...userState };
-  let selected = null; // { side: 'left' | 'right', index: number, item }
-  let destroyed = false;
-  let visible = true;
+  let qualitySpec = resolveInitialQualityProfile();
 
-  const skipIntro = shouldSkipIntro({
-    mode: normalizedMode,
-    search: window.location?.search || '',
-    deepLink,
-    storage: window.sessionStorage
-  });
+  let introSeen = false;
+  try { introSeen = window.sessionStorage.getItem(INTRO_SESSION_KEY) === '1'; } catch {}
+  const skipIntro = !isHero || introSeen || params.get('skipIntro') === '1' || Boolean(deepLink);
 
   root.classList.add('hj-root');
   if (!isHero) root.classList.add('hj-root--page');
+  if (qualitySpec.tier === 'low') root.classList.add('hj-q-low');
   if (!skipIntro) root.classList.add('hj-is-loading');
-  root.innerHTML = buildMarkup({ mode: normalizedMode, skipIntro });
 
-  const stageEl = $('.hj-stage', root);
-  const bgImgEl = $('.hj-bg__img', root);
-  const canvasEl = $('.hj-frames-canvas', root);
-  const leftA11yBox = $('.hj-rail--left .hj-rail__a11y', root);
-  const rightA11yBox = $('.hj-rail--right .hj-rail__a11y', root);
-  const leftFlatBox = $('.hj-rail--left .hj-rail__flat', root);
-  const rightFlatBox = $('.hj-rail--right .hj-rail__flat', root);
-  const userBarEl = $('.hj-userbar', root);
-  const kickerEl = $('.hj-kicker', root);
-  const titleEl = $('.hj-title', root);
-  const titleBaseEl = $('.hj-title-base', root);
-  const titleLitEl = $('.hj-title-lit', root);
-  const subEl = $('.hj-sub', root);
-  const navEl = $('.hj-stage-nav', root);
-  const mobileLeftEl = $('.hj-mrail--left', root);
-  const mobileRightEl = $('.hj-mrail--right', root);
-  const cardEl = $('.hj-card', root) || $('.hj-icard', root);
-  const cardCloseEl = $('.hj-card__close', root) || $('.hj-icard__x', root);
-  const cardKickerEl = $('.hj-card__kicker', root) || $('.hj-icard__kicker', root);
-  const cardTitleEl = $('.hj-card__title', root) || $('.hj-icard__name', root);
-  const cardShortEl = $('.hj-card__short', root) || $('.hj-icard__short', root);
-  const cardStoryEl = $('.hj-icard__story', root);
-  const cardMetaEl = $('.hj-card__meta', root) || $('.hj-icard__meta', root);
-  const cardActionsEl = $('.hj-card__actions', root) || $('.hj-icard__actions', root);
-  const cardQuotaEl = $('.hj-ic-quota', root);
-  const detailEl = $('.hj-detail', root);
-  if (detailEl && typeof document !== 'undefined' && document.body?.appendChild) {
-    document.body.appendChild(detailEl);
+  root.innerHTML = buildMarkup({ mode: isHero ? 'hero' : 'page', skipIntro });
+
+  // 1 shared Lenis instance (smooth wheel desktop only, native momentum on touch)
+  const lenis = getSiteLenis({
+    wrapper: scroller || window,
+    content: content || null,
+    duration: 1.15
+  });
+  if (isHero && !skipIntro) lenis.stop(); else lenis.start();
+
+  // Remove any stale overlays before mounting new singletons
+  document.querySelectorAll('.hj-cursor, .hj-petals').forEach(el => el.remove());
+
+  const finePointer = Boolean(window.matchMedia?.('(hover: hover) and (pointer: fine)').matches);
+  let cursor = null;
+  let mx = window.innerWidth / 2, my = window.innerHeight / 2, cx = mx, cy = my;
+  const cursorView = on => cursor && cursor.classList.toggle('is-view', Boolean(on));
+
+  const titleEl = $('.hj-title', root), litEl = $('.hj-title-lit', root);
+  const heroGlow = {
+    spot(x, y) {
+      if (!titleEl || !litEl) return;
+      const r = titleEl.getBoundingClientRect();
+      litEl.style.setProperty('--mx', `${x - r.left}px`);
+      litEl.style.setProperty('--my', `${y - r.top}px`);
+    },
+    sweep(d) {
+      return new Promise(res => {
+        if (!titleEl) { res(); return; }
+        const r = titleEl.getBoundingClientRect(), o = { x: r.left };
+        gsap.to(o, {
+          x: r.right,
+          duration: d,
+          ease: 'sine.inOut',
+          onUpdate: () => heroGlow.spot(o.x, r.top + r.height / 2),
+          onComplete: res
+        });
+      });
+    }
+  };
+
+  let onWindowPointerMove = null;
+  if (finePointer) {
+    cursor = document.createElement('div');
+    cursor.className = 'hj-cursor';
+    cursor.setAttribute('aria-hidden', 'true');
+    cursor.innerHTML = '<span>Xem</span>';
+    document.body.appendChild(cursor);
+
+    onWindowPointerMove = e => {
+      if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+      mx = e.clientX;
+      my = e.clientY;
+      cursor.classList.add('is-on');
+      if (!root.classList.contains('hj-is-auto')) heroGlow.spot(e.clientX, e.clientY);
+    };
+    window.addEventListener('pointermove', onWindowPointerMove, { passive: true });
   }
 
-  const currentDest = () => list[stageIndex] || list[0];
+  let petals = null;
+  let petalsCanvas = null;
+  if (qualitySpec.maxPetals > 0) {
+    petalsCanvas = document.createElement('canvas');
+    petalsCanvas.className = 'hj-petals';
+    petalsCanvas.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(petalsCanvas);
+    petals = createPetals(petalsCanvas, qualitySpec.maxPetals);
+  }
 
+  const userBarEl = $('.hj-userbar', root);
   function renderUserBar() {
     if (!userBarEl) return;
     if (!isHero || !currentUserState?.userName) {
@@ -247,680 +585,783 @@ export function initDestinationFrames({
     const badgeTxt = currentUserState.badge ? ` · ${escapeHtml(currentUserState.badge)}` : '';
     userBarEl.hidden = false;
     userBarEl.innerHTML = `
-      <span class="hj-userbar__greet">Xin chào <strong>${escapeHtml(currentUserState.userName)}</strong>${badgeTxt}</span>
-      <button type="button" class="hj-btn hj-my-trips-btn">Lịch trình của bạn</button>
+      <span class="hj-userbar__greet">Xin chào <strong>${escapeHtml(currentUserState.userName)}</strong>${badgeTxt}, chọn điểm đến để khởi hành</span>
+      <button type="button" class="hj-btn hj-userbar__link hj-my-trips-btn">Lịch trình của bạn</button>
     `;
   }
-
-  const destTitle = (dest) => dest?.key || dest?.name || dest?.province || '';
-
-  function renderStageNav() {
-    if (!navEl) return;
-    if (!isHero || list.length <= 1) {
-      navEl.innerHTML = '';
-      return;
-    }
-    navEl.innerHTML = list
-      .map(
-        (d, idx) =>
-          `<button type="button" class="hj-stage-nav__dot ${idx === stageIndex ? 'is-active' : ''}" data-stage="${idx}" aria-pressed="${idx === stageIndex}">${escapeHtml(destTitle(d))}</button>`
-      )
-      .join('');
-  }
-
-  function renderMobileRails(dest) {
-    const landmarks = normalizeRailItems(dest.landmarks, 'thắng cảnh');
-    const dishes = normalizeRailItems(dest.dishes, 'ẩm thực');
-    const renderStrip = (container, items, side) => {
-      if (!container) return;
-      const kindLabel = side === 'left' ? 'Thắng cảnh' : 'Ẩm thực';
-      container.innerHTML = items
-        .map(
-          (it, idx) => `
-          <button type="button" class="hj-mframe" data-side="${side}" data-i="${idx}" aria-pressed="false" aria-label="${escapeHtml(kindLabel)}: ${escapeHtml(it.name)} — ${escapeHtml(it.short || '')}">
-            ${renderFrameImgMarkup(it, 'mobile')}
-            <span class="hj-mframe__cap">${escapeHtml(it.name)}</span>
-          </button>`
-        )
-        .join('');
-    };
-    renderStrip(mobileLeftEl, landmarks, 'left');
-    renderStrip(mobileRightEl, dishes, 'right');
-  }
-
-  function syncMobileRails(side, index) {
-    [
-      { el: mobileLeftEl, side: 'left' },
-      { el: mobileRightEl, side: 'right' }
-    ].forEach(({ el, side: railSide }) => {
-      if (!el) return;
-      el.querySelectorAll('[data-i]').forEach((btn) => {
-        const on = railSide === side && Number(btn.dataset.i) === index;
-        btn.classList.toggle('is-on', on);
-        btn.setAttribute('aria-pressed', String(on));
-      });
-    });
-  }
-
-  const cardFocusRestorer = createFocusRestorer();
-
-  function hideCard({ restoreFocus = false } = {}) {
-    if (!cardEl) return;
-    cardEl.hidden = true;
-    cardEl.classList.remove('is-open', 'is-left', 'is-right');
-    if (cardQuotaEl) {
-      cardQuotaEl.hidden = true;
-      cardQuotaEl.innerHTML = '';
-    }
-    root.classList.remove('hj-has-selection');
-    if (restoreFocus) cardFocusRestorer.restore();
-  }
-
-  function showCard(side, item) {
-    if (!cardEl || !item) return;
-    const dest = currentDest();
-    const vm = buildCardViewModel(item, side === 'left' ? 'landmark' : 'dish', dest, currentUserState);
-    if (cardQuotaEl) {
-      cardQuotaEl.hidden = true;
-      cardQuotaEl.innerHTML = '';
-    }
-    if (cardKickerEl) cardKickerEl.textContent = vm.kicker;
-    if (cardTitleEl) cardTitleEl.textContent = vm.name;
-    if (cardShortEl) cardShortEl.textContent = vm.short;
-    if (cardStoryEl) cardStoryEl.textContent = vm.story;
-    if (cardMetaEl) {
-      cardMetaEl.textContent = vm.isDish
-        ? [vm.price, vm.whereValue].filter(Boolean).join(' · ')
-        : [vm.hours, vm.price, vm.whereValue].filter(Boolean).join(' · ');
-    }
-
-    const buttons = [];
-    if (item.isPlaceholder) {
-      buttons.push(`<button type="button" class="hj-btn hj-btn--primary" data-action="itinerary">Hỏi AI về điểm đến</button>`);
-      buttons.push(`<button type="button" class="hj-btn" data-action="tours">Xem tour cùng tỉnh</button>`);
-    } else if (item.isSponsored) {
-      buttons.push(`<button type="button" class="hj-btn hj-btn--primary" data-action="sponsored">Xem ưu đãi tài trợ</button>`);
-      buttons.push(`<button type="button" class="hj-btn" data-action="map">Xem trên bản đồ</button>`);
-      buttons.push(`<button type="button" class="hj-btn" data-action="more">Chi tiết</button>`);
-      if (item.campaignId || item.sponsoredCampaignId) {
-        onSponsoredImpression(item.campaignId || item.sponsoredCampaignId);
-      }
-    } else if (vm.isDish) {
-      buttons.push(`<button type="button" class="hj-btn hj-btn--primary" data-action="itinerary">${escapeHtml(vm.aiLabel)}</button>`);
-      buttons.push(`<button type="button" class="hj-btn" data-action="tours">Xem tour</button>`);
-      buttons.push(`<button type="button" class="hj-btn" data-action="more">Chi tiết</button>`);
-    } else {
-      buttons.push(`<button type="button" class="hj-btn hj-btn--primary" data-action="map">Xem trên bản đồ</button>`);
-      buttons.push(`<button type="button" class="hj-btn" data-action="ai-heritage">Hỏi AI về di sản này</button>`);
-      buttons.push(`<button type="button" class="hj-btn" data-action="itinerary">${escapeHtml(vm.aiLabel)}</button>`);
-      buttons.push(`<button type="button" class="hj-btn" data-action="tours">Xem tour</button>`);
-      buttons.push(`<button type="button" class="hj-btn" data-action="hotels">Xem khách sạn</button>`);
-      buttons.push(`<button type="button" class="hj-btn" data-action="more">Chi tiết</button>`);
-    }
-
-    if (cardActionsEl) cardActionsEl.innerHTML = buttons.join('');
-    cardEl.hidden = false;
-    cardEl.classList.toggle('is-left', !vm.isDish);
-    cardEl.classList.toggle('is-right', vm.isDish);
-    cardEl.classList.add('is-open');
-    root.classList.add('hj-has-selection');
-  }
-
-  function applyDestinationChrome(dest) {
-    if (!dest) return;
-    const label = destTitle(dest);
-    const heroImg = dest.bg || dest.hero || '';
-    if (dest.accent) {
-      root.style.setProperty('--hero-accent', dest.accent);
-    }
-    if (kickerEl) kickerEl.textContent = dest.region || dest.kicker || dest.province || '';
-    if (titleBaseEl) {
-      titleBaseEl.textContent = label;
-      if (isHero && typeof titleBaseEl.querySelectorAll === 'function') splitChars(titleBaseEl);
-    }
-    if (titleLitEl) {
-      titleLitEl.textContent = label;
-      if (isHero && typeof titleLitEl.querySelectorAll === 'function') splitChars(titleLitEl);
-    }
-    if (subEl) subEl.textContent = dest.line || dest.sub || '';
-    if (bgImgEl && heroImg) {
-      applyImageSource(bgImgEl, heroImg, {
-        alt: label,
-        sizes: '100vw',
-        fallbackLabel: label
-      });
-    }
-    renderStageNav();
-    renderMobileRails(dest);
-  }
-
-  let frames = null;
-  let useFlat = false;
-  let journey = null;
-  let wipeTween = null;
-  const wipeWrapEl = $('.hj-wipe', root);
-  const wipeImgEl = $('.hj-bg-wipe', root);
-
-  function dismissSelection({ restoreFocus = false } = {}) {
-    if (destroyed) return;
-    selected = null;
-    frames?.present('left', -1);
-    frames?.present('right', -1);
-    hideCard({ restoreFocus });
-    syncMobileRails(null, -1);
-    onSelect(null);
-  }
-
-  function pickSideItem(side, index, triggerEl = null) {
-    if (destroyed) return;
-    const dest = currentDest();
-    const items =
-      side === 'left'
-        ? normalizeRailItems(dest?.landmarks, 'thắng cảnh')
-        : normalizeRailItems(dest?.dishes, 'ẩm thực');
-    if (index < 0 || index >= items.length) {
-      dismissSelection();
-      return;
-    }
-    if (selected && selected.side === side && selected.index === index) {
-      dismissSelection({ restoreFocus: Boolean(triggerEl) });
-      return;
-    }
-    const item = items[index];
-    if (triggerEl || (typeof document !== 'undefined' && document.activeElement)) {
-      cardFocusRestorer.capture(triggerEl || (typeof document !== 'undefined' ? document.activeElement : null));
-    }
-    selected = { side, index, item };
-    frames?.present(side, index);
-    showCard(side, item);
-    syncMobileRails(side, index);
-    onSelect({ side, index, item, destination: dest });
-  }
-
-  const detail = createDetail({
-    el: detailEl,
-    inertTargets: [stageEl],
-    listenKeyboard: false,
-    getUserState: () => currentUserState,
-    onOpen: () => frames?.setPaused?.(true),
-    onClose: () => frames?.setPaused?.(false),
-    onAction: (action) => onNavigate(action)
-  });
-
-  function mountFramesEngine(dest) {
-    const landmarks = normalizeRailItems(dest.landmarks, 'thắng cảnh');
-    const dishes = normalizeRailItems(dest.dishes, 'ẩm thực');
-    const coarsePointer = Boolean(window.matchMedia?.('(pointer: coarse)').matches);
-    const shouldFlat = shouldUseFlatFrames({
-      search: window.location?.search || '',
-      forceFlat,
-      viewportWidth: window.innerWidth || 1280,
-      coarsePointer,
-      webglSupported: detectWebGLSupport()
-    });
-
-    if (!shouldFlat && canvasEl) {
-      try {
-        frames = createFrames3D({
-          rootEl: stageEl || root,
-          canvas: canvasEl,
-          leftA11yBox,
-          rightA11yBox,
-          leftItems: landmarks,
-          rightItems: dishes,
-          onPickLeft: (idx, btn) => pickSideItem('left', idx, btn),
-          onPickRight: (idx, btn) => pickSideItem('right', idx, btn),
-          onOutside: () => dismissSelection(),
-          onLand: (_x, _y, item) => {
-            if (!destroyed && selected && selected.item === item) {
-              showCard(selected.side, item);
-            }
-          }
-        });
-        useFlat = false;
-        root.classList.remove('hj-flat-mode');
-        return;
-      } catch {
-        // WebGL context creation failed; fall through to flat DOM fallback
-      }
-    }
-
-    useFlat = true;
-    root.classList.add('hj-flat-mode');
-    canvasEl?.remove();
-    frames = createDualFlatFrames({
-      rootEl: root,
-      leftContainer: leftFlatBox,
-      rightContainer: rightFlatBox,
-      leftItems: landmarks,
-      rightItems: dishes,
-      onPickLeft: (idx, btn) => pickSideItem('left', idx, btn),
-      onPickRight: (idx, btn) => pickSideItem('right', idx, btn),
-      onLand: (_x, _y, item) => {
-        if (!destroyed && selected && selected.item === item) {
-          showCard(selected.side, item);
-        }
-      }
-    });
-  }
-
-  function setStage(nextIdx, { silent = false } = {}) {
-    if (destroyed || !list.length) return;
-    const clamped = Math.max(0, Math.min(list.length - 1, nextIdx));
-    const changed = clamped !== stageIndex;
-    stageIndex = clamped;
-    const dest = currentDest();
-    dismissSelection();
-    journey?.syncIndex(clamped);
-
-    if (changed && isHero && wipeWrapEl && wipeImgEl && !reduceMotion) {
-      const heroImg = dest.bg || dest.hero || '';
-      if (heroImg) {
-        applyImageSource(wipeImgEl, heroImg, {
-          alt: destTitle(dest),
-          sizes: '100vw',
-          fallbackLabel: destTitle(dest)
-        });
-      }
-      frames?.flyOut?.('left');
-      frames?.flyOut?.('right');
-      wipeTween?.kill();
-      wipeTween = gsap.fromTo(
-        wipeWrapEl,
-        { clipPath: 'circle(0% at 50% 50%)', opacity: 1 },
-        {
-          clipPath: 'circle(150% at 50% 50%)',
-          duration: 0.85,
-          ease: 'expo.inOut',
-          onComplete: () => {
-            if (destroyed) return;
-            applyDestinationChrome(dest);
-            gsap.set(wipeWrapEl, { clipPath: 'circle(0% at 50% 50%)', opacity: 0 });
-            frames?.dropIn('left', normalizeRailItems(dest.landmarks, 'thắng cảnh'));
-            frames?.dropIn('right', normalizeRailItems(dest.dishes, 'ẩm thực'));
-          }
-        }
-      );
-    } else {
-      applyDestinationChrome(dest);
-      if (changed) {
-        frames?.dropIn('left', normalizeRailItems(dest.landmarks, 'thắng cảnh'));
-        frames?.dropIn('right', normalizeRailItems(dest.dishes, 'ẩm thực'));
-      }
-    }
-    if (!silent) onDestChange(stageIndex, dest);
-  }
-
-  function applyDeepLink(link) {
-    if (!link || destroyed) return;
-    if (typeof link.destIndex === 'number' && link.destIndex !== stageIndex) {
-      setStage(link.destIndex, { silent: false });
-    }
-    if (typeof link.itemIndex === 'number') {
-      pickSideItem(link.kind === 'dish' ? 'right' : 'left', link.itemIndex);
-    }
-  }
-
-  const initialDest = currentDest();
   renderUserBar();
-  applyDestinationChrome(initialDest);
-  mountFramesEngine(initialDest);
 
-  const heroGlow = createHeroGlow(titleEl, titleLitEl);
-  const kenBurns = createKenBurnsController(bgImgEl, { reduceMotion });
-  kenBurns.start();
-
-  const canCreateDom = typeof document !== 'undefined' && typeof document.createElement === 'function';
-  const canAppendOverlay = canCreateDom && typeof root.appendChild === 'function';
-
-  const finePointer = Boolean(window.matchMedia?.('(hover: hover) and (pointer: fine)').matches);
-  let cursor = null;
-  let mx = (window.innerWidth || 1280) / 2;
-  let my = (window.innerHeight || 720) / 2;
-  let cx = mx;
-  let cy = my;
-  let onWindowPointerMove = null;
-
-  if (finePointer) {
-    if (canAppendOverlay) {
-      cursor = document.createElement('div');
-      cursor.className = 'hj-cursor';
-      cursor.setAttribute?.('aria-hidden', 'true');
-      cursor.innerHTML = '<span>Xem</span>';
-      root.appendChild(cursor);
-    }
-    onWindowPointerMove = (e) => {
-      if (destroyed) return;
-      if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
-      mx = e.clientX;
-      my = e.clientY;
-      cursor?.classList?.add('is-on');
-      if (!root.classList.contains('hj-is-auto')) {
-        heroGlow.spot(e.clientX, e.clientY);
-      }
-    };
-    window.addEventListener('pointermove', onWindowPointerMove, { passive: true });
-  }
-
-  let petals = null;
-  let petalsCanvas = null;
-  if (canAppendOverlay && !reduceMotion) {
-    petalsCanvas = document.createElement('canvas');
-    petalsCanvas.className = 'hj-petals';
-    petalsCanvas.setAttribute?.('aria-hidden', 'true');
-    root.appendChild(petalsCanvas);
-    petals = createPetals(petalsCanvas, isHero ? 42 : 24);
-  }
-
-  let thread = null;
-  let tour = null;
-  if (isHero) {
-    thread = createThread({
-      root,
-      destinations: list,
-      listenResize: false,
-      onSelect: (idx) => (journey ? journey.scrollToStage(idx) : setStage(idx))
-    });
-    journey = createJourney({
-      root,
-      scroller,
-      destinations: list,
-      initialIndex: stageIndex,
-      frames,
-      thread,
-      listenKeyboard: false,
-      setStage: (idx) => setStage(idx),
-      onHeroActiveChange,
-      onFinish,
-      ...(createScrollTrigger ? { createScrollTrigger } : {})
-    });
-    if (deepLink && stageIndex > 0) {
-      journey.lockInitial();
-    }
-    tour = createTour({
-      root,
-      journey,
-      destinations: list,
-      selectLandmark: (idx) => pickSideItem('left', idx),
-      selectDish: (idx) => pickSideItem('right', idx),
-      dismissSelection,
-      heroGlow,
-      onFinish
-    });
-  }
-
-  const autoMode = (() => {
-    try {
-      return new URLSearchParams(window.location?.search || '').get('auto') === '1';
-    } catch {
-      return false;
-    }
-  })();
-
-  const introCtrl = !skipIntro
-    ? playCircularReveal({
-        root,
-        petals,
-        reduceMotion,
-        storage: window.sessionStorage,
-        onComplete: () => {
-          thread?.build();
-          if (autoMode && tour) void tour.start();
-        }
-      })
-    : null;
-
-  if (skipIntro) {
-    thread?.build();
-    if (autoMode && tour) void tour.start();
-  }
-
-  let lastTime = 0;
-  const onTick = (elapsedSec) => {
-    if (destroyed || !visible) return;
-    const dt = lastTime ? Math.min(0.05, Math.max(0.001, elapsedSec - lastTime)) : 0.016;
-    lastTime = elapsedSec;
-    frames?.step(elapsedSec, dt);
-    petals?.step(dt);
-    if (cursor) {
-      cx += (mx - cx) * 0.22;
-      cy += (my - cy) * 0.22;
-      cursor.style.transform = `translate3d(${cx}px, ${cy}px, 0)`;
-    }
-  };
-  gsap.ticker.add(onTick);
-
-  const onResize = () => {
-    if (destroyed) return;
-    frames?.resize();
-    thread?.scheduleBuild?.();
-  };
-  const onKeyDown = (e) => {
-    if (e.key === 'Escape') {
-      if (detail.isOpen) {
-        detail.close({ restoreFocus: true });
-        return;
-      }
-      if (selected) {
-        dismissSelection({ restoreFocus: true });
-        return;
-      }
-    }
-    journey?.handleKeyDown(e);
-  };
-  const onUserBarClick = (e) => {
-    if (e.target?.closest?.('.hj-my-trips-btn')) {
+  const onUserBarClick = e => {
+    const btn = e.target.closest('.hj-my-trips-btn');
+    if (btn) {
       e.stopPropagation();
       onNavigate({ type: 'my-trips' });
     }
   };
-  const onNavClick = (e) => {
-    const btn = e.target?.closest?.('[data-stage]');
-    if (!btn) return;
-    const idx = Number(btn.dataset.stage);
-    if (journey) journey.scrollToStage(idx);
-    else setStage(idx);
-  };
-  const onMobileClick = (e) => {
-    const btn = e.target?.closest?.('[data-side][data-i]');
-    if (!btn) return;
-    pickSideItem(btn.dataset.side, Number(btn.dataset.i), btn);
-  };
-  const onCardClose = () => dismissSelection({ restoreFocus: true });
-  let sheetStartY = 0;
-  const onCardTouchStart = (e) => {
-    sheetStartY = e.touches?.[0]?.clientY ?? 0;
-  };
-  const onCardTouchEnd = (e) => {
-    const endY = e.changedTouches?.[0]?.clientY ?? 0;
-    if ((cardEl?.scrollTop || 0) <= 0 && endY - sheetStartY > 56) {
-      dismissSelection({ restoreFocus: true });
+  userBarEl?.addEventListener('click', onUserBarClick);
+
+  // Synchronized detail drawer + body scroll lock cleanly managed
+  function lockPageScroll(locked) {
+    if (locked) {
+      lenis.stop();
+      if (typeof document !== 'undefined') document.body.style.overflow = 'hidden';
+    } else {
+      lenis.start();
+      if (typeof document !== 'undefined') document.body.style.overflow = '';
     }
-  };
-  const onCardActionsClick = (e) => {
-    const btn = e.target?.closest?.('[data-action]');
-    if (!btn || !selected) return;
-    const dest = currentDest();
-    const item = selected.item;
-    const actionType = btn.dataset.action;
-    if (actionType === 'more') {
-      detail.open(item, selected.side === 'left' ? 'landmark' : 'dish', dest, btn);
+  }
+
+  let framesCtrl = null;
+  const detailEl = $('.hj-detail', root);
+  if (detailEl && document.body) {
+    document.body.appendChild(detailEl);
+  }
+  const detail = createDetail({
+    el: detailEl,
+    inertTargets: Array.from(root.children),
+    getUserState: () => currentUserState,
+    onOpen: () => {
+      lockPageScroll(true);
+      framesCtrl?.setPaused(true);
+    },
+    onClose: () => {
+      lockPageScroll(false);
+      framesCtrl?.setPaused(false);
+    },
+    onAction: action => onNavigate(action)
+  });
+
+  const infoCard = $('.hj-icard', root);
+  let activeSelection = null, cardTl = null, journey = null;
+  const seenSponsoredIds = new Set();
+  const isCompactViewport = () => window.matchMedia('(max-width: 767px)').matches;
+
+  function trackSponsored(item) {
+    if (item?.isSponsored && item.campaignId && !seenSponsoredIds.has(item.campaignId)) {
+      seenSponsoredIds.add(item.campaignId);
+      onSponsoredImpression(item.campaignId);
+    }
+  }
+
+  function formatMemberSummary(item, dest, isDish) {
+    if (item.isPlaceholder) return 'Đang cập nhật';
+    if (isDish || !dest) return item.price || '—';
+    const topTour = dest.tours?.[0];
+    if (!topTour || !(currentUserState.discountPercent > 0)) return item.price || '—';
+    const discounted = `${Math.round(topTour.memberPrice).toLocaleString('vi-VN')}₫`;
+    return `${item.price || ''} · Hội viên -${currentUserState.discountPercent}% từ ${discounted}`.replace(/^ · /, '');
+  }
+
+  function renderCardActions(item, kind) {
+    const actionsEl = $('.hj-icard__actions', infoCard);
+    const quotaEl = $('.hj-ic-quota', infoCard);
+    if (quotaEl) {
+      quotaEl.hidden = true;
+      quotaEl.innerHTML = '';
+    }
+    if (!actionsEl) return;
+
+    if (item.isPlaceholder) {
+      actionsEl.innerHTML = `
+        <button class="hj-btn hj-btn--light" type="button" data-hj-card="itinerary">Hỏi AI về điểm đến</button>
+        <button class="hj-btn hj-btn--line-light" type="button" data-hj-card="tours">Xem tour cùng tỉnh</button>
+      `;
       return;
     }
-    if ((actionType === 'itinerary' || actionType === 'ai-heritage') && currentUserState.aiQuotaAllowed === false) {
-      if (cardQuotaEl) {
-        cardQuotaEl.hidden = false;
-        cardQuotaEl.innerHTML = `
+
+    if (item.isSponsored) {
+      actionsEl.innerHTML = `
+        <button class="hj-btn hj-btn--accent" type="button" data-hj-card="sponsored">Xem ưu đãi tài trợ</button>
+        <button class="hj-btn hj-btn--line-light" type="button" data-hj-card="map">Xem trên bản đồ</button>
+        <button class="hj-btn hj-btn--line-light" type="button" data-hj-card="more">Chi tiết</button>
+      `;
+      return;
+    }
+
+    const aiLabel = currentUserState.isVip
+      ? 'Mở VIP Concierge'
+      : currentUserState.isPremium
+        ? 'Lên lịch trình VIP'
+        : 'Lên lịch trình AI';
+
+    if (kind === 'dish') {
+      actionsEl.innerHTML = `
+        <button class="hj-btn hj-btn--light" type="button" data-hj-card="itinerary">${aiLabel}</button>
+        <button class="hj-btn hj-btn--line-light" type="button" data-hj-card="tours">Xem tour</button>
+        <button class="hj-btn hj-btn--line-light" type="button" data-hj-card="more">Chi tiết</button>
+      `;
+      return;
+    }
+
+    actionsEl.innerHTML = `
+      <button class="hj-btn hj-btn--light" type="button" data-hj-card="map">Xem trên bản đồ</button>
+      <button class="hj-btn hj-btn--line-light" type="button" data-hj-card="itinerary">${aiLabel}</button>
+      <button class="hj-btn hj-btn--line-light" type="button" data-hj-card="ai-heritage">Hỏi AI về di sản này</button>
+      <button class="hj-btn hj-btn--line-light" type="button" data-hj-card="tours">Xem tour</button>
+      <button class="hj-btn hj-btn--line-light" type="button" data-hj-card="hotels">Xem khách sạn</button>
+      <button class="hj-btn hj-btn--line-light" type="button" data-hj-card="more">Chi tiết</button>
+    `;
+  }
+
+  function showCard(item, kind) {
+    if (cardTl) cardTl.kill();
+    gsap.killTweensOf(infoCard);
+    if (!item) {
+      activeSelection = null;
+      if (isCompactViewport()) lockPageScroll(false);
+      gsap.to(infoCard, {
+        opacity: 0,
+        y: 10,
+        duration: 0.22,
+        ease: 'power2.in',
+        onComplete: () => { infoCard.hidden = true; infoCard.style.transform = ''; }
+      });
+      return;
+    }
+
+    trackSponsored(item);
+    const dest = activeSelection?.dest || (journey ? journey.current : D[startStageIndex] || D[0]);
+    const isDish = kind === 'dish';
+    const wasHidden = infoCard.hidden;
+    infoCard.hidden = false;
+    infoCard.classList.toggle('is-left', !isDish);
+    infoCard.classList.toggle('is-right', isDish);
+    if (isCompactViewport()) lockPageScroll(true);
+
+    const fill = () => {
+      $('.hj-icard__kicker', infoCard).textContent = item.isSponsored
+        ? `${dest.key} · ${item.sponsoredBadge || 'Tài trợ'}`
+        : `${dest.key} · ${isDish ? 'Ẩm thực đặc sản' : 'Thắng cảnh di sản'}`;
+      $('.hj-icard__name', infoCard).textContent = item.name;
+      $('.hj-icard__short', infoCard).textContent = item.short;
+      $('.hj-icard__story', infoCard).textContent = isDish ? item.taste : item.history;
+
+      $('.hj-ic-row-hours', infoCard).hidden = isDish;
+      if (!isDish) $('.hj-ic-hours', infoCard).textContent = item.hours || '';
+
+      $('.hj-ic-price', infoCard).textContent = formatMemberSummary(item, dest, isDish);
+      $('.hj-ic-where-lbl', infoCard).textContent = isDish ? 'Ăn ở đâu' : 'Địa chỉ';
+      $('.hj-ic-where', infoCard).textContent = isDish ? (item.whereToEat || '') : (item.address || '');
+      renderCardActions(item, kind);
+    };
+
+    const yPct = isCompactViewport() ? 0 : -50;
+    const xPct = !isCompactViewport() && window.innerWidth <= 1024 ? -50 : 0;
+    cardTl = gsap.timeline();
+    if (wasHidden) {
+      fill();
+      cardTl
+        .set(infoCard, { opacity: 1, xPercent: xPct, yPercent: yPct, y: 0 })
+        .fromTo(
+          infoCard.children,
+          { opacity: 0 },
+          { opacity: 1, duration: 0.18, ease: 'power2.out', clearProps: 'transform' }
+        );
+    } else {
+      fill();
+      cardTl
+        .set(infoCard, { opacity: 1, xPercent: xPct, yPercent: yPct, y: 0 })
+        .fromTo(
+          infoCard.children,
+          { opacity: 0.65 },
+          { opacity: 1, duration: 0.14, ease: 'power2.out', clearProps: 'transform' }
+        );
+    }
+  }
+
+  let destroyed = false;
+  const startDest = D[startStageIndex] || D[0];
+  const leftMobile = createMobileRow({
+    box: $('.hj-left-mobile', root),
+    side: 'left',
+    kindLabel: 'thắng cảnh',
+    items: startDest.landmarks,
+    onPick: i => selectLandmark(i)
+  });
+  const rightMobile = createMobileRow({
+    box: $('.hj-right-mobile', root),
+    side: 'right',
+    kindLabel: 'ẩm thực',
+    items: startDest.dishes,
+    onPick: i => selectDish(i)
+  });
+
+  // Setup SINGLE frames controller (1 shared WebGLRenderer for desktop high/medium OR flat-DOM for low/mobile)
+  const stageCanvas = $('.hj-stage-gl', root);
+  const leftFlatBox = $('.hj-rail-flat--left', root);
+  const rightFlatBox = $('.hj-rail-flat--right', root);
+  const leftA11yBox = $('.hj-left-a11y', root);
+  const rightA11yBox = $('.hj-right-a11y', root);
+
+  const flatFallback = () => {
+    stageCanvas.hidden = true;
+    leftA11yBox.hidden = true;
+    rightA11yBox.hidden = true;
+    leftFlatBox.hidden = false;
+    rightFlatBox.hidden = false;
+    return createDualFlatFrames({
+      leftContainer: leftFlatBox,
+      rightContainer: rightFlatBox,
+      leftItems: startDest.landmarks,
+      rightItems: startDest.dishes,
+      onPickLeft: i => selectLandmark(i),
+      onPickRight: i => selectDish(i),
+      onLand: (x, y) => petals && petals.burst(x, y, 18, 0.7)
+    });
+  };
+
+  let realFramesImpl = null;
+  let glVisible = true;
+  let glPaused = false;
+
+  const framesProxy = {
+    attach(impl) {
+      realFramesImpl = impl;
+      impl?.setVisible(glVisible);
+      impl?.setPaused(glPaused);
+    },
+    step: (elapsed, dt) => realFramesImpl?.step?.(elapsed, dt),
+    resize: () => realFramesImpl?.resize?.(),
+    setVisible(v) { glVisible = v; realFramesImpl?.setVisible?.(v); },
+    setPaused(p) { glPaused = p; realFramesImpl?.setPaused?.(p); },
+    applyQuality: spec => realFramesImpl?.applyQuality?.(spec),
+    setScrollPush: acc => realFramesImpl?.setScrollPush?.(acc),
+    present: (sideKey, idx) => realFramesImpl?.present?.(sideKey, idx),
+    flyOut: () => {
+      realFramesImpl?.flyOut?.('left');
+      realFramesImpl?.flyOut?.('right');
+    },
+    dropIn: (l, r) => {
+      realFramesImpl?.dropIn?.('left', normalizeRailItems(l, 'thắng cảnh'));
+      realFramesImpl?.dropIn?.('right', normalizeRailItems(r, 'ẩm thực'));
+    },
+    destroy: () => realFramesImpl?.destroy?.()
+  };
+
+  if (!qualitySpec.allowWebGL || isCompactViewport()) {
+    framesProxy.attach(flatFallback());
+  } else {
+    import('./frames3d.js')
+      .then(({ createDualFrames3D }) => {
+        if (destroyed) return;
+        const instance = createDualFrames3D({
+          rootEl: root,
+          canvas: stageCanvas,
+          leftA11yBox,
+          rightA11yBox,
+          leftItems: normalizeRailItems(startDest.landmarks, 'thắng cảnh'),
+          rightItems: normalizeRailItems(startDest.dishes, 'ẩm thực'),
+          qualitySpec,
+          onHoverSide: hovering => cursorView(hovering),
+          onPickLeft: i => selectLandmark(i),
+          onPickRight: i => selectDish(i),
+          onOutside: () => dismissSelection(),
+          onLand: (x, y) => petals && petals.burst(x, y, 20, 0.78)
+        });
+        framesProxy.attach(instance);
+      })
+      .catch(err => {
+        if (destroyed) return;
+        console.warn('WebGL 3D không khả dụng, chuyển sang DOM phẳng:', err);
+        framesProxy.attach(flatFallback());
+      });
+  }
+  framesCtrl = framesProxy;
+
+  function dismissSelection() {
+    framesCtrl.present('left', -1);
+    framesCtrl.present('right', -1);
+    leftMobile.mark(-1);
+    rightMobile.mark(-1);
+    showCard(null);
+  }
+
+  function selectLandmark(i, opts = {}) {
+    const dest = journey ? journey.current : D[startStageIndex] || D[0];
+    const list = normalizeRailItems(dest.landmarks, 'thắng cảnh');
+    if (i < 0 || !list[i]) { dismissSelection(); return; }
+    if (opts.toggle !== false && activeSelection?.kind === 'landmark' && activeSelection.index === i) {
+      dismissSelection();
+      return;
+    }
+    rightMobile.mark(-1);
+    activeSelection = { kind: 'landmark', index: i, item: list[i], dest };
+    framesCtrl.present('left', i);
+    leftMobile.mark(i);
+    showCard(list[i], 'landmark');
+  }
+
+  function selectDish(i, opts = {}) {
+    const dest = journey ? journey.current : D[startStageIndex] || D[0];
+    const list = normalizeRailItems(dest.dishes, 'ẩm thực');
+    if (i < 0 || !list[i]) { dismissSelection(); return; }
+    if (opts.toggle !== false && activeSelection?.kind === 'dish' && activeSelection.index === i) {
+      dismissSelection();
+      return;
+    }
+    leftMobile.mark(-1);
+    activeSelection = { kind: 'dish', index: i, item: list[i], dest };
+    framesCtrl.present('right', i);
+    rightMobile.mark(i);
+    showCard(list[i], 'dish');
+  }
+
+  const onCloseCardClick = e => { e.stopPropagation(); dismissSelection(); };
+  $('.hj-icard__x', infoCard).addEventListener('click', onCloseCardClick);
+
+  // Swipe-down gesture on mobile infoCard bottom sheet closes it cleanly
+  let sheetStartY = 0;
+  const onCardTouchStart = e => {
+    sheetStartY = e.touches?.[0]?.clientY ?? 0;
+  };
+  const onCardTouchEnd = e => {
+    const endY = e.changedTouches?.[0]?.clientY ?? 0;
+    if (infoCard.scrollTop <= 0 && endY - sheetStartY > 56) {
+      dismissSelection();
+    }
+  };
+  infoCard.addEventListener('touchstart', onCardTouchStart, { passive: true });
+  infoCard.addEventListener('touchend', onCardTouchEnd, { passive: true });
+
+  const onCardActionClick = e => {
+    const btn = e.target.closest('[data-hj-card]');
+    if (!btn) return;
+    e.stopPropagation();
+    const typeKey = btn.dataset.hjCard;
+    const dest = activeSelection?.dest || (journey ? journey.current : D[startStageIndex] || D[0]);
+    const item = activeSelection?.item;
+    if (typeKey === 'more') {
+      if (activeSelection) detail.open(activeSelection.item, activeSelection.kind, dest);
+      return;
+    }
+    if ((typeKey === 'itinerary' || typeKey === 'ai-heritage') && currentUserState.aiQuotaAllowed === false) {
+      const quotaEl = $('.hj-ic-quota', infoCard);
+      if (quotaEl) {
+        quotaEl.hidden = false;
+        quotaEl.innerHTML = `
           <span>${escapeHtml(currentUserState.aiQuotaMessage || 'Bạn đã dùng hết 10 lượt AI miễn phí hôm nay.')}</span>
-          <button type="button" class="hj-btn hj-btn--accent" data-action="subscriptions">Nâng cấp gói</button>
+          <button type="button" class="hj-btn hj-btn--accent" data-hj-card="subscriptions">Nâng cấp gói</button>
         `;
       }
       return;
     }
     onNavigate({
-      type: actionType,
+      type: typeKey,
       dest: dest.slug,
-      destName: destTitle(dest),
+      destName: dest.key,
       query: dest.tourQuery,
       province: dest.province,
-      itemName: item.name,
-      placeId: item.placeId ?? dest.leadPlaceId,
-      latitude: item.latitude ?? null,
-      longitude: item.longitude ?? null,
-      mapUrl: item.mapUrl,
-      campaignId: item.campaignId,
-      targetKind: item.targetKind,
-      targetId: item.targetId
+      itemName: item?.name || dest.key,
+      placeId: item?.placeId ?? dest.leadPlaceId,
+      latitude: item?.latitude ?? null,
+      longitude: item?.longitude ?? null,
+      mapUrl: item?.mapUrl,
+      campaignId: item?.campaignId,
+      targetKind: item?.targetKind,
+      targetId: item?.targetId
     });
   };
-  const onStageClick = (e) => {
-    if (!selected) return;
-    if (
-      e.target?.closest?.('.hj-card') ||
-      e.target?.closest?.('.hj-icard') ||
-      e.target?.closest?.('.hj-pframe') ||
-      e.target?.closest?.('.hj-mframe') ||
-      e.target?.closest?.('.hj-rail-a11y__btn') ||
-      e.target?.closest?.('.hj-stage-nav')
-    ) {
-      return;
-    }
-    dismissSelection();
+  infoCard.addEventListener('click', onCardActionClick);
+
+  const stageEl = $('.hj-stage', root);
+  const onStageClick = () => { if (activeSelection) dismissSelection(); };
+  stageEl.addEventListener('click', onStageClick);
+
+  const onEscCard = e => {
+    if (e.key === 'Escape' && !detail.isOpen && activeSelection) dismissSelection();
   };
+  window.addEventListener('keydown', onEscCard);
 
-  window.addEventListener('resize', onResize, { passive: true });
-  window.addEventListener('keydown', onKeyDown);
-  userBarEl?.addEventListener('click', onUserBarClick);
-  navEl?.addEventListener('click', onNavClick);
-  mobileLeftEl?.addEventListener('click', onMobileClick);
-  mobileRightEl?.addEventListener('click', onMobileClick);
-  cardCloseEl?.addEventListener('click', onCardClose);
-  cardEl?.addEventListener('touchstart', onCardTouchStart, { passive: true });
-  cardEl?.addEventListener('touchend', onCardTouchEnd, { passive: true });
-  cardActionsEl?.addEventListener('click', onCardActionsClick);
-  cardQuotaEl?.addEventListener('click', onCardActionsClick);
-  stageEl?.addEventListener('click', onStageClick);
+  // Adaptive quality live downgrade + pause triggers
+  const fpsMonitor = createFpsMonitor(qualitySpec.tier, nextSpec => {
+    qualitySpec = nextSpec;
+    root.classList.toggle('hj-q-low', nextSpec.tier === 'low');
+    framesCtrl.applyQuality(nextSpec);
+    journey?.applyQuality?.(nextSpec);
+    petals?.setMaxParticles(nextSpec.maxPetals);
+    if (nextSpec.tier === 'low' && stageCanvas && !stageCanvas.hidden) {
+      framesCtrl.destroy();
+      framesCtrl.attach(flatFallback());
+    }
+  });
 
-  let observer = null;
-  if (typeof IntersectionObserver === 'function' && stageEl) {
-    observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        if (!entry || destroyed) return;
-        visible = entry.isIntersecting;
-        frames?.setVisible(visible);
-        if (isHero) onHeroActiveChange(visible);
+  // Pause rendering when tab hidden or offscreen
+  const onVisibilityChange = () => {
+    const hidden = document.hidden;
+    framesCtrl.setPaused(hidden || detail.isOpen);
+    if (!hidden) fpsMonitor.resetWindow();
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  const stageIO = new IntersectionObserver(
+    ([entry]) => {
+      if (destroyed) return;
+      framesCtrl.setVisible(Boolean(entry?.isIntersecting));
+      if (entry?.isIntersecting) fpsMonitor.resetWindow();
+    },
+    { threshold: 0.05 }
+  );
+  stageIO.observe(stageEl);
+
+  // Unified GSAP ticker clock (single clock driving cursor ease + Three.js + petals + FPS monitor)
+  const tickerFn = (timeSec, deltaMs) => {
+    if (destroyed) return;
+    const dtSec = (deltaMs || 16.6) / 1000;
+    const nowMs = performance.now();
+    fpsMonitor.sample(nowMs, dtSec);
+    if (cursor) {
+      cx += (mx - cx) * 0.22;
+      cy += (my - cy) * 0.22;
+      cursor.style.transform = `translate3d(${cx}px,${cy}px,0)`;
+    }
+    framesCtrl.step(timeSec, dtSec);
+    petals?.step(dtSec);
+  };
+  gsap.ticker.add(tickerFn);
+
+  // Debounced resize / orientationchange -> single ScrollTrigger.refresh()
+  let resizeTimer = 0;
+  const onViewportResize = () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      if (destroyed) return;
+      framesCtrl.resize();
+      if (isHero) ScrollTrigger.refresh();
+    }, 250);
+  };
+  window.addEventListener('resize', onViewportResize);
+  window.addEventListener('orientationchange', onViewportResize);
+
+  // Stage orchestration: Full Pinned Journey for mode="hero", Lightweight Static Stage for mode="page"
+  let thread = null;
+  let tour = null;
+  let pageTouchCleanup = null;
+
+  if (isHero) {
+    try {
+      if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
+      ScrollTrigger.clearScrollMemory?.();
+    } catch {}
+    if (deepLink || startStageIndex === 0) {
+      if (scroller && scroller !== window) scroller.scrollTop = 0;
+      else window.scrollTo(0, 0);
+    }
+    thread = createThread({
+      root,
+      destinations: D,
+      onSelect: i => journey && lenis.scrollTo(journey.posOf(i), { duration: 1.05 })
+    });
+
+    const handleHeroActive = active => {
+      if (cursor) cursor.classList.toggle('is-hidden', !active);
+      onHeroActiveChange(active);
+    };
+
+    journey = createJourney({
+      root,
+      scroller,
+      destinations: D,
+      initialIndex: startStageIndex,
+      qualitySpec,
+      lenis,
+      petals,
+      frames: framesProxy,
+      leftMobile,
+      rightMobile,
+      thread,
+      onHeroActiveChange: handleHeroActive,
+      onDestChange: (index, dest) => {
+        onDestChange(index, dest);
+        if (dest?.sponsoredCampaign?.id) {
+          trackSponsored({ isSponsored: true, campaignId: dest.sponsoredCampaign.id });
+        }
       },
-      { threshold: 0.05 }
-    );
-    observer.observe(stageEl);
-  } else if (isHero) {
-    onHeroActiveChange(true);
+      onFinish,
+      onDismissCard: () => dismissSelection()
+    });
+
+    // Mobile vertical swipe flick travels to next/prev hero destination
+    let touchStartY = 0;
+    let touchStartX = 0;
+    const onHeroTouchStart = e => {
+      if (e.target.closest('.hj-mrail, .hj-icard, .hj-detail')) return;
+      touchStartY = e.touches?.[0]?.clientY ?? 0;
+      touchStartX = e.touches?.[0]?.clientX ?? 0;
+    };
+    const onHeroTouchEnd = e => {
+      if (!touchStartY || detail.isOpen || activeSelection) return;
+      const dy = (e.changedTouches?.[0]?.clientY ?? touchStartY) - touchStartY;
+      const dx = (e.changedTouches?.[0]?.clientX ?? touchStartX) - touchStartX;
+      touchStartY = 0;
+      if (Math.abs(dy) > 56 && Math.abs(dy) > Math.abs(dx) * 1.4 && journey) {
+        const nextIdx = dy < 0 ? Math.min(D.length - 1, journey.index + 1) : Math.max(0, journey.index - 1);
+        if (nextIdx !== journey.index) {
+          lenis.scrollTo(journey.posOf(nextIdx), { duration: 0.9, force: true });
+        }
+      }
+    };
+    stageEl.addEventListener('touchstart', onHeroTouchStart, { passive: true });
+    stageEl.addEventListener('touchend', onHeroTouchEnd, { passive: true });
+    pageTouchCleanup = () => {
+      stageEl.removeEventListener('touchstart', onHeroTouchStart);
+      stageEl.removeEventListener('touchend', onHeroTouchEnd);
+    };
+
+    tour = createTour({
+      root,
+      lenis,
+      journey,
+      destinations: D,
+      selectLandmark,
+      selectDish,
+      dismissSelection,
+      detail,
+      heroGlow,
+      onFinish
+    });
+  } else {
+    // mode === 'page': populate single destination stage cleanly without pin or intro
+    const d = startDest;
+    const bgImg = $('.hj-bg-main', root);
+    applyImageSource(bgImg, d.bg, { isBackground: true, eager: true });
+    bgImg.alt = d.key;
+    stageEl.style.setProperty('--accent', d.accent || 'var(--color-accent)');
+    stageEl.style.setProperty('--hj-accent', d.accent || 'var(--color-accent)');
+    $('.hj-region', root).textContent = d.region;
+    $('.hj-line', root).textContent = d.line;
+    $('.hj-title-base', root).textContent = d.key.toUpperCase();
+    $('.hj-title-lit', root).textContent = d.key.toUpperCase();
+    if (d?.sponsoredCampaign?.id) {
+      trackSponsored({ isSponsored: true, campaignId: d.sponsoredCampaign.id });
+    }
+    onHeroActiveChange(false);
   }
 
-  if (deepLink) {
-    applyDeepLink(deepLink);
+  let introTl = null;
+  let rainCall = null;
+  let initialFocusCall = null;
+
+  function scheduleRain(remaining) {
+    if (destroyed || remaining <= 0 || !petals) return;
+    petals.rain(1);
+    rainCall = gsap.delayedCall(0.24, () => scheduleRain(remaining - 1));
+  }
+
+  function playIntro() {
+    const intro = $('.hj-intro', root);
+    if (!intro) {
+      root.classList.remove('hj-is-loading');
+      lenis.start();
+      ScrollTrigger.refresh();
+      thread?.build();
+      return;
+    }
+
+    const hole = { r: 0 };
+    const baseChars = $$('.hj-title-base .hj-ch', root);
+    const litChars = $$('.hj-title-lit .hj-ch', root);
+
+    introTl = gsap.timeline();
+    introTl
+      .to($('.hj-intro__ring circle', intro), { strokeDashoffset: 0, duration: 1.05, ease: 'power2.inOut' })
+      .to($$('.hj-intro__mono > *', intro), { opacity: 1, y: 0, duration: 0.7, stagger: 0.1, ease: 'power3.out' }, '-=.5')
+      .to($('.hj-intro__line', intro), { opacity: 1, duration: 0.45 }, '-=.3')
+      .to([$('.hj-intro__mono', intro), $('.hj-intro__line', intro)], { opacity: 0, scale: 0.92, duration: 0.4, ease: 'power2.in' }, '+=.2')
+      .add(() => petals?.burst(window.innerWidth / 2, window.innerHeight / 2, 34, 1.0))
+      .to(
+        hole,
+        {
+          r: Math.hypot(window.innerWidth, window.innerHeight) * 0.62,
+          duration: 1.18,
+          ease: 'expo.inOut',
+          onUpdate: () => {
+            const m = `radial-gradient(circle at 50% 50%, transparent ${hole.r}px, #000 ${hole.r + 1.5}px)`;
+            intro.style.webkitMaskImage = m;
+            intro.style.maskImage = m;
+          }
+        },
+        '-=.12'
+      )
+      .to($('.hj-intro__ring', intro), { scale: 6.5, opacity: 0, duration: 1.18, ease: 'expo.inOut' }, '<')
+      .from(baseChars, { yPercent: 100, opacity: 0, rotate: 5, duration: 0.95, stagger: 0.04, ease: 'expo.out' }, '<0.2')
+      .from(litChars, { yPercent: 100, opacity: 0, rotate: 5, duration: 0.95, stagger: 0.04, ease: 'expo.out' }, '<')
+      .from($$('.hj-region, .hj-line, .hj-hint, .hj-scroll, .hj-jrail', root), { opacity: 0, y: 16, duration: 0.65, stagger: 0.04, ease: 'power3.out' }, '-=0.6')
+      .add(() => {
+        if (destroyed) return;
+        try { window.sessionStorage.setItem(INTRO_SESSION_KEY, '1'); } catch {}
+        intro.remove();
+        root.classList.remove('hj-is-loading');
+        lenis.start();
+        ScrollTrigger.refresh();
+        thread?.build();
+        scheduleRain(8);
+        if (params.get('auto') === '1' && tour) setTimeout(tour.start, 600);
+      }, '>');
+
+    if (reduceMotion) introTl.timeScale(3);
+  }
+
+  function applyInitialFocus() {
+    if (isHero && journey) {
+      if (deepLink) {
+        const targetPos = startStageIndex > 0 ? journey.posOf(startStageIndex) : 0;
+        const enforcePos = () => {
+          if (destroyed) return;
+          journey.lockInitial?.();
+          if (scroller && scroller !== window) scroller.scrollTop = targetPos;
+          else window.scrollTo(0, targetPos);
+          lenis.scrollTo(targetPos, { immediate: true, force: true });
+          ScrollTrigger.update();
+          journey.setDest(startStageIndex, true);
+          journey.unlockInitial?.();
+        };
+        enforcePos();
+        requestAnimationFrame(() => requestAnimationFrame(enforcePos));
+      } else if (startStageIndex > 0) {
+        lenis.scrollTo(journey.posOf(startStageIndex), { immediate: true, force: true });
+      }
+    }
+    if (deepLink && typeof deepLink.itemIndex === 'number' && deepLink.itemIndex >= 0) {
+      initialFocusCall?.kill();
+      initialFocusCall = gsap.delayedCall(0.12, () => {
+        if (destroyed) return;
+        if (deepLink.kind === 'dish') selectDish(deepLink.itemIndex, { toggle: false });
+        else selectLandmark(deepLink.itemIndex, { toggle: false });
+      });
+    }
+  }
+
+  const startReady = () => {
+    if (destroyed) return;
+    if (isHero && deepLink && scroller && scroller !== window) {
+      scroller.scrollTop = 0;
+    }
+    if (isHero) ScrollTrigger.refresh();
+    if (skipIntro) {
+      thread?.build();
+      applyInitialFocus();
+      if (isHero && params.get('auto') === '1' && tour) setTimeout(tour.start, 450);
+    } else {
+      playIntro();
+    }
+  };
+
+  if (document.fonts?.ready) {
+    Promise.race([
+      document.fonts.ready,
+      new Promise(resolve => setTimeout(resolve, 180))
+    ]).then(startReady);
+  } else {
+    startReady();
+  }
+
+  function scrollToSection(targetId) {
+    if (!targetId || targetId === 'top') {
+      lenis.scrollTo(0, { duration: 1.05 });
+      return;
+    }
+    const targetEl = document.getElementById(targetId) || $(targetId);
+    if (targetEl) lenis.scrollTo(targetEl, { duration: 1.15, offset: -84 });
   }
 
   return {
-    mode: normalizedMode,
-    get isFlat() {
-      return useFlat;
-    },
-    setStage,
-    selectLandmark(index) {
-      pickSideItem('left', index);
-    },
-    selectDish(index) {
-      pickSideItem('right', index);
-    },
+    scrollToSection,
+    selectLandmark,
+    selectDish,
     dismissSelection,
-    scrollToSection(targetId) {
-      if (destroyed || !targetId) return;
-      const el = document.getElementById(targetId);
-      el?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
-    },
-    openDetail() {
-      if (destroyed || !selected) return;
-      detail.open(selected.item, selected.side === 'left' ? 'landmark' : 'dish', currentDest());
-    },
-    closeDetail() {
-      detail.close({ restoreFocus: true });
-    },
     refreshUserState(nextUserState = {}) {
-      if (destroyed) return;
       currentUserState = { ...nextUserState };
       renderUserBar();
-      if (selected) showCard(selected.side, selected.item);
+      if (activeSelection) showCard(activeSelection.item, activeSelection.kind);
       detail.refreshUserState();
     },
-    syncData(nextDestinations, pendingDeepLink = null) {
-      if (destroyed || !Array.isArray(nextDestinations) || !nextDestinations.length) return;
-      list = [...nextDestinations];
-      stageIndex = Math.max(0, Math.min(list.length - 1, stageIndex));
-      const dest = currentDest();
-      applyDestinationChrome(dest);
-      frames?.dropIn('left', normalizeRailItems(dest.landmarks, 'thắng cảnh'));
-      frames?.dropIn('right', normalizeRailItems(dest.dishes, 'ẩm thực'));
-      if (pendingDeepLink) applyDeepLink(pendingDeepLink);
-    },
-    getState() {
-      return {
-        mode: normalizedMode,
-        stageIndex,
-        selected,
-        isFlat: useFlat,
-        skipIntro,
-        kenBurnsRunning: kenBurns.isRunning,
-        journeyPinned: Boolean(journey?.pinned),
-        tourRunning: Boolean(tour?.running),
-        detailOpen: detail.isOpen,
-        destroyed
-      };
+    syncData(nextList, deepLinkAfter = null) {
+      if (destroyed || !Array.isArray(nextList) || !nextList.length) return;
+      initialFocusCall?.kill();
+      initialFocusCall = null;
+      const curIdx = journey ? Math.max(0, journey.index) : startStageIndex;
+      const prevDest = D[Math.max(0, Math.min(D.length - 1, curIdx))];
+      const prevSig = prevDest
+        ? JSON.stringify([prevDest.landmarks.map(x => `${x.id}:${x.img}`), prevDest.dishes.map(x => `${x.id}:${x.img}`), prevDest.line])
+        : '';
+      D.splice(0, D.length, ...nextList);
+      const targetDestIdx =
+        deepLinkAfter && typeof deepLinkAfter.destIndex === 'number' && deepLinkAfter.destIndex >= 0
+          ? deepLinkAfter.destIndex
+          : curIdx;
+      const safeIdx = Math.max(0, Math.min(D.length - 1, targetDestIdx));
+      const d = D[safeIdx];
+      if (!d) return;
+      if (deepLinkAfter && typeof deepLinkAfter.destIndex === 'number' && deepLinkAfter.destIndex >= 0 && isHero && journey) {
+        const targetPos = safeIdx > 0 ? journey.posOf(safeIdx) : 0;
+        if (scroller && scroller !== window) scroller.scrollTop = targetPos;
+        else window.scrollTo(0, targetPos);
+        lenis.scrollTo(targetPos, { immediate: true, force: true });
+        journey.setDest(safeIdx, true);
+      }
+      const nextSig = JSON.stringify([d.landmarks.map(x => `${x.id}:${x.img}`), d.dishes.map(x => `${x.id}:${x.img}`), d.line]);
+      if (nextSig !== prevSig) {
+        stageEl.style.setProperty('--accent', d.accent || 'var(--color-accent)');
+        stageEl.style.setProperty('--hj-accent', d.accent || 'var(--color-accent)');
+        $('.hj-region', root).textContent = d.region;
+        $('.hj-line', root).textContent = d.line;
+        framesCtrl.dropIn(d.landmarks, d.dishes);
+        leftMobile.dropIn(d.landmarks);
+        rightMobile.dropIn(d.dishes);
+      }
+      if (d?.sponsoredCampaign?.id) {
+        trackSponsored({ isSponsored: true, campaignId: d.sponsoredCampaign.id });
+      }
+      if (
+        deepLinkAfter &&
+        typeof deepLinkAfter.itemIndex === 'number' &&
+        deepLinkAfter.itemIndex >= 0
+      ) {
+        if (deepLinkAfter.kind === 'dish') selectDish(deepLinkAfter.itemIndex, { toggle: false });
+        else selectLandmark(deepLinkAfter.itemIndex, { toggle: false });
+      } else if (activeSelection) {
+        if (activeSelection.kind === 'dish') selectDish(activeSelection.index, { toggle: false });
+        else selectLandmark(activeSelection.index, { toggle: false });
+      }
     },
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      gsap.ticker.remove(onTick);
-      introCtrl?.kill();
-      wipeTween?.kill();
-      kenBurns.destroy();
-      observer?.disconnect();
-      observer = null;
-      window.removeEventListener('resize', onResize);
-      window.removeEventListener('keydown', onKeyDown);
-      if (onWindowPointerMove) {
-        window.removeEventListener('pointermove', onWindowPointerMove);
-      }
+      clearTimeout(resizeTimer);
+      initialFocusCall?.kill();
+      rainCall?.kill();
+      introTl?.kill();
+      cardTl?.kill();
+      gsap.killTweensOf(infoCard);
+      gsap.ticker.remove(tickerFn);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('resize', onViewportResize);
+      window.removeEventListener('orientationchange', onViewportResize);
+      window.removeEventListener('keydown', onEscCard);
+      if (onWindowPointerMove) window.removeEventListener('pointermove', onWindowPointerMove);
       userBarEl?.removeEventListener('click', onUserBarClick);
-      navEl?.removeEventListener('click', onNavClick);
-      mobileLeftEl?.removeEventListener('click', onMobileClick);
-      mobileRightEl?.removeEventListener('click', onMobileClick);
-      cardCloseEl?.removeEventListener('click', onCardClose);
-      cardEl?.removeEventListener('touchstart', onCardTouchStart);
-      cardEl?.removeEventListener('touchend', onCardTouchEnd);
-      cardActionsEl?.removeEventListener('click', onCardActionsClick);
-      cardQuotaEl?.removeEventListener('click', onCardActionsClick);
-      stageEl?.removeEventListener('click', onStageClick);
+      $('.hj-icard__x', infoCard)?.removeEventListener('click', onCloseCardClick);
+      infoCard.removeEventListener('touchstart', onCardTouchStart);
+      infoCard.removeEventListener('touchend', onCardTouchEnd);
+      infoCard.removeEventListener('click', onCardActionClick);
+      stageEl.removeEventListener('click', onStageClick);
+      pageTouchCleanup?.();
+      stageIO.disconnect();
       tour?.destroy();
-      tour = null;
       detail.destroy();
       journey?.destroy();
-      journey = null;
       thread?.destroy();
-      thread = null;
-      frames?.destroy();
-      frames = null;
+      framesCtrl.destroy();
+      leftMobile.destroy();
+      rightMobile.destroy();
       petals?.destroy();
-      petals = null;
-      petalsCanvas?.remove?.();
-      petalsCanvas = null;
-      cursor?.remove?.();
-      cursor = null;
-      if (isHero) onHeroActiveChange(false);
-      root.classList.remove('hj-root', 'hj-root--page', 'hj-flat-mode', 'hj-has-selection', 'hj-is-loading');
-      root.style.removeProperty('--hero-accent');
+      detailEl?.remove();
+      document.querySelectorAll('.hj-cursor, .hj-petals').forEach(el => el.remove());
+      lockPageScroll(false);
+      lenis.unbind(scroller || window);
+      onHeroActiveChange(false);
       root.innerHTML = '';
+      root.className = '';
     }
   };
 }

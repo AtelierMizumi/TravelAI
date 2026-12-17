@@ -1,14 +1,5 @@
+import { HydrationSafeIonicon as Ionicons } from "@/components/hydration-safe-icon";
 import { MotionEntry } from "@/components/motion-entry";
-import { useRealtime } from "@/hooks/use-realtime";
-import { Image } from "expo-image";
-import { Ionicons } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
-import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
-import { useLocalSearchParams } from "expo-router";
-import { useState } from "react";
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
-import { heartReactionFrame } from "@/services/heart-reaction";
-import { Pressable, StyleSheet, Text, View } from "react-native";
 import {
   Action,
   Card,
@@ -21,10 +12,28 @@ import {
 } from "@/components/ui";
 import { SponsoredStrip } from "@/components/sponsored-strip";
 import { useAuth } from "@/context/auth";
+import { useTheme } from "@/context/theme";
+import { useHydrated } from "@/hooks/use-hydrated";
+import { useRealtime } from "@/hooks/use-realtime";
 import { useResource } from "@/hooks/use-resource";
 import { api } from "@/services/api";
+import { heartReactionFrame } from "@/services/heart-reaction";
 import { getTierPalette } from "@/services/monetization-helpers";
 import type { Post, User } from "@/services/types";
+import { Image } from "expo-image";
+import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
+import * as ImagePicker from "expo-image-picker";
+import { useLocalSearchParams } from "expo-router";
+import { useState } from "react";
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+
 function PostCard({
   post,
   user,
@@ -34,6 +43,7 @@ function PostCard({
   user: User;
   reload: () => void;
 }) {
+  const { mode, tokens } = useTheme();
   const [comment, setComment] = useState("");
   const [caption, setCaption] = useState("");
   const [editing, setEditing] = useState(false);
@@ -50,7 +60,10 @@ function PostCard({
   });
   const floatingHeartMotion = useAnimatedStyle(() => {
     const frame = heartReactionFrame(heartProgress.value, reducedMotion);
-    return { opacity: frame.opacity, transform: [{ translateY: frame.floatY }, { scale: 0.8 + 0.4 * heartProgress.value }] };
+    return {
+      opacity: frame.opacity,
+      transform: [{ translateY: frame.floatY }, { scale: 0.8 + 0.4 * heartProgress.value }],
+    };
   });
   const identity = {
     userId: user.id,
@@ -66,35 +79,36 @@ function PostCard({
     await api(path, { method, body });
     reload();
   }
-  const authorPalette = getTierPalette(post.authorTier);
+  const initial = post.authorName?.trim().charAt(0).toUpperCase() || "T";
+  const authorPalette = getTierPalette(post.authorTier, mode);
+  const isFeaturedAuthor = post.authorTier === "VIP" || post.authorTier === "PLUS";
+
   return (
-    <View
-      style={
-        post.authorTier === "VIP" || post.authorTier === "PLUS"
-          ? {
-              borderWidth: post.authorTier === "VIP" ? 2 : 1.5,
-              borderColor: authorPalette.cardBorder,
-              borderRadius: 26,
-              backgroundColor: authorPalette.cardBg,
-              padding: 3,
-            }
-          : undefined
-      }
-    >
-    <Card>
+    <Card featured={isFeaturedAuthor}>
       <View style={feedStyles.postHeader}>
         <View style={feedStyles.author}>
           {post.authorAvatar ? (
             <Image
               source={{ uri: post.authorAvatar }}
-              style={feedStyles.avatar}
+              style={[
+                feedStyles.avatar,
+                { borderColor: tokens.border, backgroundColor: tokens.surfaceAlt },
+              ]}
+              contentFit="cover"
             />
           ) : (
-            <View style={feedStyles.avatarFallback}>
-              <Ionicons name="person" size={20} color="#087fba" />
+            <View
+              style={[
+                feedStyles.avatarFallback,
+                { backgroundColor: tokens.accentSoft, borderColor: tokens.border },
+              ]}
+            >
+              <Text style={[feedStyles.avatarInitial, { color: tokens.accent }]}>
+                {initial}
+              </Text>
             </View>
           )}
-          <View>
+          <View style={feedStyles.authorMeta}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
               <Nav
                 href={{ pathname: "/people/[id]", params: { id: post.authorId } }}
@@ -124,13 +138,27 @@ function PostCard({
                 </View>
               )}
             </View>
-            <Text style={feedStyles.meta}>
-              {post.authorTier === "VIP"
-                ? "Hội viên Đặc quyền Explorer VIP"
-                : post.authorTier === "PLUS"
-                  ? "Hội viên TravelAI Plus"
-                  : "Thành viên TravelAI"}
-            </Text>
+            <View style={feedStyles.bylineSub}>
+              <Text style={[feedStyles.meta, { color: tokens.inkMuted }]}>
+                {post.authorTier === "VIP"
+                  ? "Hội viên Đặc quyền Explorer VIP"
+                  : post.authorTier === "PLUS"
+                    ? "Hội viên TravelAI Plus"
+                    : "Thành viên TravelAI"}
+              </Text>
+              {!!post.status && (
+                <View
+                  style={[
+                    feedStyles.statusChip,
+                    { backgroundColor: tokens.surfaceAlt },
+                  ]}
+                >
+                  <Text style={[feedStyles.statusChipText, { color: tokens.inkMuted }]}>
+                    {post.status}
+                  </Text>
+                </View>
+              )}
+            </View>
           </View>
         </View>
         {post.authorId !== user.id && (
@@ -145,13 +173,32 @@ function PostCard({
                 follow.reload();
               })
             }
+            style={({ pressed }) => [
+              feedStyles.followPill,
+              {
+                borderColor: tokens.border,
+                backgroundColor: tokens.surfaceAlt,
+              },
+              follow.data?.following && {
+                borderColor: tokens.accent,
+                backgroundColor: tokens.accent,
+              },
+              pressed && { opacity: 0.78 },
+            ]}
           >
-            <Text style={feedStyles.follow}>
+            <Text
+              style={[
+                feedStyles.follow,
+                { color: tokens.ink },
+                follow.data?.following && { color: tokens.onAccent },
+              ]}
+            >
               {follow.data?.following ? "Đang theo dõi" : "+ Theo dõi"}
             </Text>
           </Pressable>
         )}
       </View>
+
       {editing ? (
         <Field
           label="Sửa nội dung"
@@ -160,18 +207,31 @@ function PostCard({
           onChangeText={setContent}
         />
       ) : (
-        <Text style={feedStyles.postText}>{post.content}</Text>
+        <Text style={[feedStyles.postText, { color: tokens.ink }]}>{post.content}</Text>
       )}
+
       {!!post.image && (
-        <Image
-          source={{ uri: post.image }}
-          contentFit="cover"
-          style={feedStyles.postImage}
-        />
+        <View
+          style={[
+            feedStyles.photoFrame,
+            {
+              backgroundColor: tokens.surfaceAlt,
+              borderColor: tokens.border,
+              borderRadius: tokens.radiusMd,
+            },
+          ]}
+        >
+          <Image
+            source={{ uri: post.image }}
+            contentFit="cover"
+            style={feedStyles.postImage}
+          />
+        </View>
       )}
-      {!!post.status && <Text style={feedStyles.meta}>{post.status}</Text>}
+
       <ErrorText message={action.error || follow.error} />
-      <View style={feedStyles.actions}>
+
+      <View style={[feedStyles.actions, { borderColor: tokens.border }]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={post.liked ? "Bỏ thích" : "Thích"}
@@ -184,42 +244,81 @@ function PostCard({
             }
             void action.run(() => mutate(`/posts/${post.id}/like`, "POST", identity));
           }}
-          style={feedStyles.iconAction}
+          style={({ pressed }) => [feedStyles.iconAction, pressed && { opacity: 0.7 }]}
         >
-          <View style={{ width: 24, height: 24, alignItems: "center", justifyContent: "center" }}>
+          <View style={feedStyles.heartWrap}>
             <Animated.View style={heartMotion}>
-              <Ionicons name={post.liked ? "heart" : "heart-outline"} size={22} color={post.liked ? "#ef4444" : "#64748b"} />
+              <Ionicons
+                name={post.liked ? "heart" : "heart-outline"}
+                size={21}
+                color={post.liked ? tokens.danger : tokens.inkMuted}
+              />
             </Animated.View>
-            <Animated.View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-              style={[{ position: "absolute", top: 0 }, floatingHeartMotion]}>
-              <Ionicons name="heart" size={24} color="#ef4444" />
+            <Animated.View
+              pointerEvents="none"
+              accessible={false}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={[feedStyles.floatingHeart, floatingHeartMotion]}
+            >
+              <Ionicons name="heart" size={23} color={tokens.danger} />
             </Animated.View>
           </View>
-          <Text style={feedStyles.actionText}>{post.likesCount || 0}</Text>
+          <Text
+            style={[
+              feedStyles.actionText,
+              { color: post.liked ? tokens.danger : tokens.inkMuted },
+            ]}
+          >
+            {post.likesCount || 0}
+          </Text>
         </Pressable>
+
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Bình luận"
           onPress={() => setShowComments(!showComments)}
-          style={feedStyles.iconAction}
+          style={({ pressed }) => [feedStyles.iconAction, pressed && { opacity: 0.7 }]}
         >
-          <Ionicons name="chatbubble-outline" size={21} color="#64748b" />
-          <Text style={feedStyles.actionText}>
+          <Ionicons
+            name={showComments ? "chatbubble" : "chatbubble-outline"}
+            size={20}
+            color={showComments ? tokens.accent : tokens.inkMuted}
+          />
+          <Text
+            style={[
+              feedStyles.actionText,
+              { color: showComments ? tokens.accent : tokens.inkMuted },
+            ]}
+          >
             {post.comments?.length || 0}
           </Text>
         </Pressable>
+
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Chia sẻ"
           onPress={() => setShowShare(!showShare)}
-          style={feedStyles.iconAction}
+          style={({ pressed }) => [feedStyles.iconAction, pressed && { opacity: 0.7 }]}
         >
-          <Ionicons name="paper-plane-outline" size={21} color="#64748b" />
-          <Text style={feedStyles.actionText}>{post.shareCount || 0}</Text>
+          <Ionicons
+            name={showShare ? "paper-plane" : "paper-plane-outline"}
+            size={20}
+            color={showShare ? tokens.accent : tokens.inkMuted}
+          />
+          <Text
+            style={[
+              feedStyles.actionText,
+              { color: showShare ? tokens.accent : tokens.inkMuted },
+            ]}
+          >
+            {post.shareCount || 0}
+          </Text>
         </Pressable>
       </View>
+
       {post.authorId === user.id && (
-        <View style={ui.row}>
+        <View style={[feedStyles.ownerControls, { borderTopColor: tokens.border }]}>
           <Action
             secondary
             title={editing ? "Hủy sửa" : "Sửa bài"}
@@ -252,13 +351,35 @@ function PostCard({
           />
         </View>
       )}
+
       {showComments && (
-        <View style={feedStyles.expanded}>
-          {post.comments?.map((item) => (
-            <Text key={item.id} style={ui.text}>
-              <Text style={ui.label}>{item.userName}</Text> · {item.text}
-            </Text>
-          ))}
+        <View style={[feedStyles.expanded, { borderTopColor: tokens.border }]}>
+          {!!post.comments?.length && (
+            <View
+              style={[
+                feedStyles.commentList,
+                {
+                  backgroundColor: tokens.surfaceAlt,
+                  borderColor: tokens.border,
+                  borderRadius: tokens.radiusMd,
+                },
+              ]}
+            >
+              {post.comments.map((item) => (
+                <View
+                  key={item.id}
+                  style={[feedStyles.commentRow, { borderBottomColor: tokens.border }]}
+                >
+                  <Text style={[feedStyles.commentAuthor, { color: tokens.ink }]}>
+                    {item.userName}
+                  </Text>
+                  <Text style={[feedStyles.commentBody, { color: tokens.inkMuted }]}>
+                    {item.text}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
           <Field
             label="Viết bình luận"
             multiline
@@ -280,8 +401,9 @@ function PostCard({
           />
         </View>
       )}
+
       {showShare && (
-        <View style={feedStyles.expanded}>
+        <View style={[feedStyles.expanded, { borderTopColor: tokens.border }]}>
           <Field
             label="Lời chia sẻ"
             multiline
@@ -305,54 +427,15 @@ function PostCard({
         </View>
       )}
     </Card>
-    </View>
   );
 }
-const feedStyles = StyleSheet.create({
-  postHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
-  },
-  author: { flexDirection: "row", alignItems: "center", gap: 12, flex: 1 },
-  avatar: { width: 44, height: 44, borderRadius: 22 },
-  avatarFallback: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "#e2f3fc",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  follow: { color: "#087fba", fontWeight: "700", fontSize: 13 },
-  meta: { color: "#788475", fontSize: 12 },
-  postText: { color: "#334155", fontSize: 16, lineHeight: 25 },
-  postImage: {
-    width: "100%",
-    height: 300,
-    borderRadius: 16,
-    backgroundColor: "#edf2fa",
-  },
-  actions: {
-    flexDirection: "row",
-    gap: 30,
-    borderTopWidth: 1,
-    borderColor: "#edf1f7",
-    paddingTop: 14,
-  },
-  iconAction: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    minHeight: 40,
-  },
-  actionText: { color: "#64748b", fontWeight: "600" },
-  expanded: { gap: 10, paddingTop: 10 },
-});
+
 export default function Feed() {
   const { user } = useAuth();
+  const { tokens } = useTheme();
   const { edit } = useLocalSearchParams<{ edit?: string }>();
+  const { width } = useWindowDimensions();
+  const compact = !useHydrated() || width < 960;
   const feed = useResource<Post[]>(
     user ? `/posts?userId=${user.id}` : null,
     15_000,
@@ -365,10 +448,12 @@ export default function Feed() {
   const [image, setImage] = useState("");
   const [message, setMessage] = useState("");
   const action = useAction();
+
   useRealtime(() => {
     feed.reload();
     own.reload();
   }, "/topic/feed");
+
   async function selectImage() {
     const selected = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
@@ -391,90 +476,391 @@ export default function Feed() {
     });
     setImage(`data:image/jpeg;base64,${result.base64}`);
   }
+
   const visible = edit
     ? own.data?.filter((post) => String(post.id) === edit)
     : feed.data;
+  const userInitial = user?.name?.trim().charAt(0).toUpperCase() || "T";
+  const displayFont =
+    Platform.OS === "web"
+      ? ({ fontFamily: "var(--font-display)" } as unknown as object)
+      : null;
+
   return (
     <Screen title="Cộng đồng du lịch" protected>
       {user && (
-        <>
-          <Card section="feed-compose">
-            <View style={feedStyles.postHeader}>
-              <View style={feedStyles.author}>
-                {user.avatar ? <Image source={{ uri: user.avatar }} style={feedStyles.avatar} /> : <View style={feedStyles.avatarFallback}><Ionicons name="person-outline" size={22} color="#087fba" /></View>}
-                <View style={{ flexShrink: 1 }}><Text style={ui.heading}>Chia sẻ trải nghiệm</Text><Text style={feedStyles.meta}>{user.name} · Bài viết được kiểm duyệt trước khi xuất hiện</Text></View>
+        <View style={[feedStyles.layout, compact && feedStyles.layoutCompact]}>
+          <View style={[feedStyles.composerCol, compact && feedStyles.colFull]}>
+            <Card section="feed-compose">
+              <Text style={[feedStyles.kicker, { color: tokens.accent }]}>NHẬT KÝ HÀNH TRÌNH</Text>
+              <View style={[feedStyles.composerHeader, { borderBottomColor: tokens.border }]}>
+                {user.avatar ? (
+                  <Image
+                    source={{ uri: user.avatar }}
+                    style={[
+                      feedStyles.avatar,
+                      { borderColor: tokens.border, backgroundColor: tokens.surfaceAlt },
+                    ]}
+                    contentFit="cover"
+                  />
+                ) : (
+                  <View
+                    style={[
+                      feedStyles.avatarFallback,
+                      { backgroundColor: tokens.accentSoft, borderColor: tokens.border },
+                    ]}
+                  >
+                    <Text style={[feedStyles.avatarInitial, { color: tokens.accent }]}>
+                      {userInitial}
+                    </Text>
+                  </View>
+                )}
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={[feedStyles.composerTitle, { color: tokens.ink }, displayFont]}>
+                    Chia sẻ trải nghiệm
+                  </Text>
+                  <Text style={[feedStyles.meta, { color: tokens.inkMuted }]}>
+                    {user.name} · Kiểm duyệt trước khi hiển thị
+                  </Text>
+                </View>
               </View>
-            </View>
-            <Field
-              label="Nội dung bài viết"
-              placeholder="Chuyến đi nào khiến bạn muốn kể lại?"
-              multiline
-              style={{ minHeight: 120, textAlignVertical: "top" }}
-              value={content}
-              onChangeText={setContent}
-            />
-            {!!image && (
-              <Image
-                source={{ uri: image }}
-                contentFit="contain"
-                style={ui.image}
+              <Field
+                label="Nội dung bài viết"
+                placeholder="Chuyến đi nào khiến bạn muốn kể lại?"
+                multiline
+                style={feedStyles.composerInput}
+                value={content}
+                onChangeText={setContent}
               />
-            )}
-            <Action
-              secondary
-              title="Chọn ảnh"
-              disabled={action.busy}
-              onPress={() => action.run(selectImage)}
-            />
-            {!!image && (
-              <Action secondary title="Bỏ ảnh" onPress={() => setImage("")} />
-            )}
-            <ErrorText message={action.error} />
-            {!!message && <Text style={ui.text}>{message}</Text>}
-            <Action
-              title="Gửi bài chờ duyệt"
-              disabled={action.busy || (!content.trim() && !image)}
-              onPress={() =>
-                action.run(async () => {
-                  await api("/posts", {
-                    method: "POST",
-                    body: {
-                      authorId: user.id,
-                      authorName: user.name,
-                      authorAvatar: user.avatar,
-                      content,
-                      image,
+              {!!image && (
+                <View
+                  style={[
+                    feedStyles.previewWrap,
+                    {
+                      borderColor: tokens.border,
+                      backgroundColor: tokens.surfaceAlt,
+                      borderRadius: tokens.radiusMd,
                     },
-                  });
-                  setContent("");
-                  setImage("");
-                  setMessage("Đã gửi bài chờ quản trị viên duyệt.");
+                  ]}
+                >
+                  <Image
+                    source={{ uri: image }}
+                    contentFit="cover"
+                    style={feedStyles.previewImage}
+                  />
+                </View>
+              )}
+              <View style={ui.row}>
+                <Action
+                  secondary
+                  title="Chọn ảnh"
+                  disabled={action.busy}
+                  onPress={() => action.run(selectImage)}
+                />
+                {!!image && (
+                  <Action
+                    secondary
+                    title="Bỏ ảnh"
+                    onPress={() => setImage("")}
+                  />
+                )}
+              </View>
+              <ErrorText message={action.error} />
+              {!!message && (
+                <View
+                  style={[
+                    feedStyles.noticeBox,
+                    {
+                      backgroundColor: tokens.accentSoft,
+                      borderColor: tokens.accent,
+                      borderRadius: tokens.radiusSm,
+                    },
+                  ]}
+                >
+                  <Text style={[feedStyles.noticeText, { color: tokens.accent }]}>
+                    {message}
+                  </Text>
+                </View>
+              )}
+              <Action
+                title="Gửi bài chờ duyệt"
+                disabled={action.busy || (!content.trim() && !image)}
+                onPress={() =>
+                  action.run(async () => {
+                    await api("/posts", {
+                      method: "POST",
+                      body: {
+                        authorId: user.id,
+                        authorName: user.name,
+                        authorAvatar: user.avatar,
+                        content,
+                        image,
+                      },
+                    });
+                    setContent("");
+                    setImage("");
+                    setMessage("Đã gửi bài chờ quản trị viên duyệt.");
+                    feed.reload();
+                    own.reload();
+                  })
+                }
+              />
+            </Card>
+          </View>
+
+          <View style={[feedStyles.streamCol, compact && feedStyles.colFull]}>
+            <SponsoredStrip placement="FEED" title="Đề xuất được tài trợ trên bảng tin" />
+            <MotionEntry section="feed-stories">
+              <View style={[feedStyles.streamHeader, { borderBottomColor: tokens.border }]}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={[feedStyles.kicker, { color: tokens.accent }]}>TIN TỪ LỮ KHÁCH</Text>
+                  <Text style={[ui.heading, { color: tokens.ink }]}>Câu chuyện cộng đồng</Text>
+                </View>
+                {!!visible && (
+                  <View
+                    style={[
+                      feedStyles.countBadge,
+                      {
+                        backgroundColor: tokens.surfaceAlt,
+                        borderColor: tokens.border,
+                      },
+                    ]}
+                  >
+                    <Text style={[feedStyles.countBadgeText, { color: tokens.accent }]}>
+                      {visible.length} bài viết
+                    </Text>
+                  </View>
+                )}
+              </View>
+            </MotionEntry>
+            <ErrorText message={feed.error || own.error} />
+            {edit && (
+              <View
+                style={[
+                  feedStyles.editBanner,
+                  {
+                    backgroundColor: tokens.surfaceAlt,
+                    borderColor: tokens.border,
+                    borderRadius: tokens.radiusMd,
+                  },
+                ]}
+              >
+                <Nav href="/feed">Xem tất cả bài viết</Nav>
+              </View>
+            )}
+            {visible?.length === 0 && (
+              <Card>
+                <Text style={[ui.text, { color: tokens.ink }]}>Chưa có bài viết.</Text>
+              </Card>
+            )}
+            {visible?.map((post) => (
+              <PostCard
+                key={post.id}
+                post={post}
+                user={user}
+                reload={() => {
                   feed.reload();
                   own.reload();
-                })
-              }
-            />
-          </Card>
-          <SponsoredStrip placement="FEED" title="Đề xuất được tài trợ trên bảng tin" />
-          <MotionEntry section="feed-stories"><Text style={ui.heading}>Câu chuyện cộng đồng</Text></MotionEntry>
-          <ErrorText message={feed.error || own.error} />
-          {edit && <Nav href="/feed">Xem tất cả bài viết</Nav>}
-          {visible?.length === 0 && (
-            <Text style={ui.text}>Chưa có bài viết.</Text>
-          )}
-          {visible?.map((post) => (
-            <PostCard
-              key={post.id}
-              post={post}
-              user={user}
-              reload={() => {
-                feed.reload();
-                own.reload();
-              }}
-            />
-          ))}
-        </>
+                }}
+              />
+            ))}
+          </View>
+        </View>
       )}
     </Screen>
   );
 }
+
+const feedStyles = StyleSheet.create({
+  layout: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 24,
+    width: "100%",
+  },
+  layoutCompact: {
+    flexDirection: "column",
+    gap: 20,
+  },
+  composerCol: {
+    width: 380,
+    flexShrink: 0,
+  },
+  streamCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 18,
+  },
+  colFull: { width: "100%" },
+  kicker: {
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 1.2,
+  },
+  composerHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+  },
+  composerTitle: {
+    fontSize: 18,
+    fontWeight: "700",
+    letterSpacing: -0.3,
+  },
+  composerInput: {
+    minHeight: 116,
+    textAlignVertical: "top",
+  },
+  previewWrap: {
+    width: "100%",
+    aspectRatio: 16 / 10,
+    overflow: "hidden",
+    borderWidth: 1,
+  },
+  previewImage: { width: "100%", height: "100%" },
+  noticeBox: {
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  noticeText: {
+    fontSize: 13,
+    lineHeight: 20,
+    fontWeight: "600",
+  },
+  streamHeader: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    gap: 12,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+  },
+  countBadge: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+  },
+  countBadgeText: {
+    fontSize: 12,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
+  editBanner: {
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 4,
+    alignSelf: "flex-start",
+  },
+  postHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  author: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    flex: 1,
+    minWidth: 0,
+  },
+  authorMeta: { flex: 1, minWidth: 0 },
+  bylineSub: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 8,
+  },
+  avatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+  },
+  avatarFallback: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarInitial: { fontSize: 16, fontWeight: "800" },
+  followPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+    flexShrink: 0,
+  },
+  follow: { fontWeight: "700", fontSize: 12 },
+  meta: { fontSize: 12 },
+  statusChip: {
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  statusChipText: { fontSize: 11, fontWeight: "600" },
+  postText: { fontSize: 16, lineHeight: 26 },
+  photoFrame: {
+    width: "100%",
+    aspectRatio: 16 / 10,
+    overflow: "hidden",
+    borderWidth: 1,
+  },
+  postImage: { width: "100%", height: "100%" },
+  actions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 28,
+    borderTopWidth: 1,
+    paddingTop: 12,
+  },
+  iconAction: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    minHeight: 38,
+    paddingRight: 4,
+  },
+  heartWrap: {
+    width: 24,
+    height: 24,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  floatingHeart: { position: "absolute", top: 0 },
+  actionText: {
+    fontWeight: "600",
+    fontSize: 13,
+    fontVariant: ["tabular-nums"],
+  },
+  ownerControls: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+    borderTopWidth: 1,
+    paddingTop: 12,
+  },
+  expanded: {
+    gap: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+  },
+  commentList: {
+    gap: 8,
+    borderWidth: 1,
+    padding: 12,
+  },
+  commentRow: {
+    gap: 2,
+    paddingBottom: 6,
+    borderBottomWidth: 1,
+  },
+  commentAuthor: { fontSize: 13, fontWeight: "700" },
+  commentBody: { fontSize: 14, lineHeight: 21 },
+});
