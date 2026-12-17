@@ -55,7 +55,8 @@ export function ThemeModeProvider({ children }: PropsWithChildren) {
   }, [mode]);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    // Native runtimes define a global `window` without DOM event APIs; skip web-only listeners there.
+    if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
 
     const onCustomTheme = (ev: Event) => {
       const next = (ev as CustomEvent<{ mode?: ThemeMode }>).detail?.mode;
