@@ -6,12 +6,20 @@ import com.travelai.backend.security.SessionService;
 import com.travelai.backend.security.SessionService.Actor;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.UUID;
 
@@ -25,7 +33,24 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@Import(AnalyticsAggregationIntegrationTest.ClockConfig.class)
 class AnalyticsAggregationIntegrationTest {
+
+    // The 12-month analytics window ends at "today". Pin the clock so the seeded
+    // 2025-12 and 2026-01 rows stay inside the window on any calendar date.
+    static class ControlledClock extends Clock {
+        volatile Instant now = Instant.parse("2026-01-31T02:00:00Z");
+        @Override public ZoneId getZone() { return ZoneOffset.UTC; }
+        @Override public Clock withZone(ZoneId zone) { return Clock.fixed(now, zone); }
+        @Override public Instant instant() { return now; }
+        @Override public long millis() { return now.toEpochMilli(); }
+    }
+
+    @TestConfiguration
+    static class ClockConfig {
+        @Bean @Primary ControlledClock analyticsTestClock() { return new ControlledClock(); }
+    }
+
 
     @Autowired MockMvc mvc;
     @Autowired UserRepository users;
