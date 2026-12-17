@@ -27,6 +27,7 @@ import {
   type HeroDishItem,
   type HeroLandmarkItem,
 } from "@/services/hero-sync";
+import { toNativeImageUri } from "@/hero-journey/native-image-uri";
 import { useTheme } from "@/context/theme";
 import { TASTE_OF_VIETNAM_REGIONS } from "@/services/vietnam-culture-food";
 
@@ -44,6 +45,19 @@ export interface DestinationFramesProps extends PropsWithChildren {
 
 function formatVnd(amount: number) {
   return `${Math.round(amount).toLocaleString("vi-VN")}₫`;
+}
+
+// Native images need absolute URLs. Site-relative hero paths resolve against the
+// web origin; anything unresolvable renders no image instead of crashing Glide.
+function renderNativeImage(raw: string | null | undefined, style: object) {
+  let origin = "";
+  try {
+    origin = apiBaseUrl().replace(/\/api\/?$/, "");
+  } catch {
+    origin = "";
+  }
+  const uri = toNativeImageUri(raw, origin);
+  return uri ? <Image source={{ uri }} contentFit="cover" style={style} /> : null;
 }
 
 export function DestinationFrames({
@@ -274,7 +288,7 @@ export function DestinationFrames({
               }}
               style={[styles.polaroid, { backgroundColor: tokens.surface, borderColor: tokens.border }]}
             >
-              <Image source={{ uri: lm.img }} contentFit="cover" style={styles.polaroidImg} />
+              {renderNativeImage(lm.img, styles.polaroidImg)}
               {lm.isSponsored && (
                 <View style={[styles.sponsoredTag, { backgroundColor: tokens.warningSoft, borderColor: tokens.warning }]}>
                   <Text style={[styles.sponsoredTagText, { color: tokens.warning }]}>{lm.sponsoredBadge || "Tài trợ"}</Text>
@@ -305,7 +319,7 @@ export function DestinationFrames({
               }}
               style={[styles.polaroid, { backgroundColor: tokens.surface, borderColor: tokens.border }]}
             >
-              <Image source={{ uri: ds.img }} contentFit="cover" style={styles.polaroidImg} />
+              {renderNativeImage(ds.img, styles.polaroidImg)}
               <Text numberOfLines={1} style={[styles.polaroidCap, { color: tokens.ink }]}>
                 {ds.name}
               </Text>

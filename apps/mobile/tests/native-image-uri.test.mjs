@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { toNativeImageUri } from '../src/hero-journey/native-image-uri.js';
+
+const ORIGIN = 'https://travelai.minhthuan.dev';
+
+test('site-relative path is made absolute on the web origin', () => {
+  assert.equal(
+    toNativeImageUri('/images/hero-journey/HoiAn/banhMi.jpg', ORIGIN),
+    'https://travelai.minhthuan.dev/images/hero-journey/HoiAn/banhMi.jpg',
+  );
+});
+
+test('trailing slash on origin does not double up', () => {
+  assert.equal(
+    toNativeImageUri('/images/a.jpg', 'https://h.test/'),
+    'https://h.test/images/a.jpg',
+  );
+});
+
+test('absolute http(s) and data URIs pass through unchanged', () => {
+  assert.equal(toNativeImageUri('https://cdn.test/a.jpg', ORIGIN), 'https://cdn.test/a.jpg');
+  assert.equal(toNativeImageUri('http://10.0.2.2:8080/a.jpg', ORIGIN), 'http://10.0.2.2:8080/a.jpg');
+  assert.equal(toNativeImageUri('data:image/png;base64,AAAA', ORIGIN), 'data:image/png;base64,AAAA');
+});
+
+test('unresolvable values return null so the caller renders no image', () => {
+  assert.equal(toNativeImageUri('images/relative-no-slash.jpg', ORIGIN), null);
+  assert.equal(toNativeImageUri('/images/a.jpg', ''), null);
+  assert.equal(toNativeImageUri('/images/a.jpg', undefined), null);
+  assert.equal(toNativeImageUri('', ORIGIN), null);
+  assert.equal(toNativeImageUri(undefined, ORIGIN), null);
+});
