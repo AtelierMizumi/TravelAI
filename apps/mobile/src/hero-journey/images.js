@@ -15,19 +15,7 @@ const KNOWN_OPT_PREFIXES = [
   '/images/journey/'
 ];
 
-const HERO_BG_SLUGS = new Set([
-  'images__hero-journey__HoiAn__mainHoiAn',
-  'images__immersive__destinations__hue-hero-desktop',
-  'images__immersive__destinations__ha-giang-hero-desktop',
-  'images__immersive__destinations__ha-long-hero-desktop',
-  'images__immersive__destinations__hoi-an-hero-desktop',
-  'images__immersive__destinations__phu-quoc-hero-desktop',
-  'images__immersive__destinations__ha-noi-hero-desktop',
-  'images__journey__02-ba-na-clouds',
-  'images__journey__04-fansipan-clouds'
-]);
-
-function makePlaceholderSvgDataUri(label = 'Đang cập nhật ảnh') {
+export function makePlaceholderSvgDataUri(label = 'Đang cập nhật ảnh') {
   const safe = String(label || 'Đang cập nhật ảnh')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -37,7 +25,7 @@ function makePlaceholderSvgDataUri(label = 'Đang cập nhật ảnh') {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
-function resolveResponsiveAsset(url, fallbackLabel = 'Đang cập nhật ảnh') {
+export function resolveResponsiveAsset(url, fallbackLabel = 'Đang cập nhật ảnh') {
   const clean = String(url || '').trim();
   if (!clean) {
     const ph = makePlaceholderSvgDataUri(fallbackLabel);
@@ -70,14 +58,14 @@ function resolveResponsiveAsset(url, fallbackLabel = 'Đang cập nhật ảnh')
   const w1280 = `/images/opt/${slug}-1280w.webp`;
   const w1920 = `/images/opt/${slug}-1920w.webp`;
   const blurSrc = `/images/opt/${slug}-blur.webp`;
-  const srcset = HERO_BG_SLUGS.has(slug)
-    ? `${w640} 640w, ${w1280} 1280w, ${w1920} 1920w`
-    : `${w640} 640w, ${w1280} 1280w`;
 
   return {
     src: w1280,
     originalSrc: clean,
-    srcset,
+    // Landmark cards render at most ~60vw, so the 1920w variant would never be picked: omit it.
+    srcset: clean.includes('/landmarks/')
+      ? `${w640} 640w, ${w1280} 1280w`
+      : `${w640} 640w, ${w1280} 1280w, ${w1920} 1920w`,
     sizes: '(max-width: 767px) 100vw, 60vw',
     blurSrc,
     webglSrc: w1280,
@@ -85,7 +73,7 @@ function resolveResponsiveAsset(url, fallbackLabel = 'Đang cập nhật ảnh')
   };
 }
 
-function applyImageSource(imgEl, rawUrl, { isBackground = false, eager = false, label = '' } = {}) {
+export function applyImageSource(imgEl, rawUrl, { isBackground = false, eager = false, label = '' } = {}) {
   if (!imgEl) return;
   const asset = resolveResponsiveAsset(rawUrl, label || imgEl.alt || 'Đang cập nhật ảnh');
   imgEl.decoding = 'async';
@@ -128,7 +116,7 @@ function applyImageSource(imgEl, rawUrl, { isBackground = false, eager = false, 
 
 const warmedUrls = new Set();
 
-function warmImage(url) {
+export function warmImage(url) {
   if (typeof window === 'undefined' || !url || warmedUrls.has(url)) return;
   warmedUrls.add(url);
   const img = new window.Image();
@@ -137,25 +125,16 @@ function warmImage(url) {
   img.src = window.innerWidth < 768 && asset.srcset ? asset.src : (asset.webglSrc || asset.src);
 }
 
-function preloadStagePrimary(dest) {
+export function preloadStagePrimary(dest) {
   if (!dest) return;
   warmImage(dest.bg);
   if (dest.landmarks?.[0]?.img) warmImage(dest.landmarks[0].img);
   if (dest.dishes?.[0]?.img) warmImage(dest.dishes[0].img);
 }
 
-function preloadStageAll(dest) {
+export function preloadStageAll(dest) {
   if (!dest) return;
   warmImage(dest.bg);
   (dest.landmarks || []).forEach(lm => warmImage(lm?.img));
   (dest.dishes || []).forEach(ds => warmImage(ds?.img));
 }
-
-module.exports = {
-  makePlaceholderSvgDataUri,
-  resolveResponsiveAsset,
-  applyImageSource,
-  warmImage,
-  preloadStagePrimary,
-  preloadStageAll
-};

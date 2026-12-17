@@ -4,10 +4,12 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, Switch, Text, View } from "react-native";
 import { Action, Card, ErrorText, ui } from "@/components/ui";
+import { useTheme } from "@/context/theme";
 import { recognizeImage, type RecognitionResult } from "@/services/recognition";
 
 /** One in-flight request at a time; users explicitly start and stop cloud scanning. */
 export function LiveScan() {
+  const { tokens } = useTheme();
   const [permission, requestPermission] = useCameraPermissions();
   const [consent, setConsent] = useState(false);
   const [running, setRunning] = useState(false);
@@ -92,8 +94,8 @@ export function LiveScan() {
   }
   return (
     <Card>
-      <Text style={ui.heading}>Quét bằng camera</Text>
-      <Text style={ui.text}>
+      <Text style={[ui.heading, { color: tokens.ink }]}>Quét bằng camera</Text>
+      <Text style={[ui.text, { color: tokens.ink }]}>
         Khi bật quét, ảnh từ camera được gửi định kỳ đến Google Cloud Vision (có
         thể phát sinh phí). Tránh hướng camera vào người hoặc dữ liệu riêng tư.
         Dừng quét bất cứ lúc nào.
@@ -102,6 +104,7 @@ export function LiveScan() {
         <Switch
           accessibilityLabel="Đồng ý gửi các khung hình đến Google Cloud Vision"
           value={consent}
+          trackColor={{ false: tokens.border, true: tokens.accent }}
           onValueChange={(value) => {
             setConsent(value);
             if (!value) {
@@ -111,7 +114,7 @@ export function LiveScan() {
             }
           }}
         />
-        <Text style={[ui.text, { flex: 1 }]}>
+        <Text style={[ui.text, { flex: 1, color: tokens.ink }]}>
           Tôi đồng ý gửi khung hình để phân tích.
         </Text>
       </View>
@@ -119,7 +122,7 @@ export function LiveScan() {
         <>
           <CameraView
             ref={camera}
-            style={styles.camera}
+            style={[styles.camera, { borderRadius: tokens.radiusLg }]}
             facing="back"
             onCameraReady={() => setReady(true)}
             onMountError={() => {
@@ -146,8 +149,17 @@ export function LiveScan() {
       <ErrorText message={error} />
       {frame && (
         <>
-          <Text style={ui.heading}>Khung hình vừa phân tích</Text>
-          <View style={[styles.frame, { aspectRatio: frame.ratio }]}>
+          <Text style={[ui.heading, { color: tokens.ink }]}>Khung hình vừa phân tích</Text>
+          <View
+            style={[
+              styles.frame,
+              {
+                aspectRatio: frame.ratio,
+                backgroundColor: tokens.surfaceAlt,
+                borderRadius: tokens.radiusLg,
+              },
+            ]}
+          >
             <Image
               source={{ uri: frame.uri }}
               contentFit="fill"
@@ -171,6 +183,7 @@ export function LiveScan() {
                   style={[
                     styles.box,
                     {
+                      borderColor: tokens.accent,
                       left: `${left}%`,
                       top: `${top}%`,
                       width: `${width}%`,
@@ -178,18 +191,24 @@ export function LiveScan() {
                     },
                   ]}
                 >
-                  <Text numberOfLines={1} style={styles.boxLabel}>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.boxLabel,
+                      { color: tokens.onAccent, backgroundColor: tokens.accent },
+                    ]}
+                  >
                     {object.name}
                   </Text>
                 </View>
               );
             })}
           </View>
-          <Text style={ui.text}>
+          <Text style={[ui.text, { color: tokens.ink }]}>
             {frame.result.displayName || "Chưa xác định"}:{" "}
             {frame.result.description}
           </Text>
-          <Text style={styles.note}>
+          <Text style={[styles.note, { color: tokens.inkMuted }]}>
             Nhãn và khung là dự đoán trên ảnh vừa chụp, có thể trễ hoặc sai;
             Google Vision không bảo đảm nhận diện cụ thể món ăn hay hiện vật
             Việt Nam.
@@ -199,27 +218,25 @@ export function LiveScan() {
     </Card>
   );
 }
+
 const styles = StyleSheet.create({
   camera: {
     width: "100%",
     aspectRatio: 3 / 4,
     maxHeight: 480,
-    borderRadius: 16,
     overflow: "hidden",
   },
   frame: {
     width: "100%",
     overflow: "hidden",
-    borderRadius: 16,
-    backgroundColor: "#e2e8f0",
   },
-  box: { position: "absolute", borderColor: "#3b82f6", borderWidth: 2 },
+  box: { position: "absolute", borderWidth: 2 },
   boxLabel: {
-    color: "white",
-    backgroundColor: "#075782",
     fontSize: 12,
     alignSelf: "flex-start",
-    paddingHorizontal: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    fontWeight: "700",
   },
-  note: { color: "#64748b", fontSize: 13, lineHeight: 20 },
+  note: { fontSize: 13, lineHeight: 20 },
 });

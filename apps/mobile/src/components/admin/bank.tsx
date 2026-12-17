@@ -12,7 +12,7 @@ export function AdminBank() {
       <Text style={ui.heading}>Ngân hàng SIMULATED</Text>
       <Text style={ui.text}>
         Tài khoản mô phỏng phải có sẵn trong dữ liệu ngân hàng. Người dùng liên
-        kết bằng mã SIM-MC-… và TEST-…. Không có chức năng nạp tiền trong ứng
+        kết bằng số SIM-MC-… và mã kiểm tra 3 chữ số. Không có chức năng nạp tiền trong ứng
         dụng.
       </Text>
       <Field

@@ -1,0 +1,32 @@
+{
+  "id": "ha-long",
+  "name": "Vịnh Hạ Long — Đảo Ti Tốp",
+  "location": "Quảng Ninh, Việt Nam",
+  "description": "Di sản Thiên nhiên Thế giới với hàng nghìn đảo đá vôi hùng vĩ giữa làn nước ngọc bích.",
+  "splatUrl": null,
+  "meshUrl": null,
+  "collisionUrl": null,
+  "panoramaUrl": "/images/journey/03-ha-long-bay.jpg",
+  "depthMapUrl": "/images/journey/03-ha-long-bay-depth.png",
+  "thumbnailUrl": "/images/journey/03-ha-long-bay.jpg",
+  "cameraStartPosition": [-0.22, 0.06, 0.34],
+  "cameraStartRotation": [0.015, 0.09, 0],
+  "walkableBounds": {
+    "min": [-0.85, -0.35, -1.05],
+    "max": [0.85, 0.45, 0.65]
+  },
+  "observationPoints": [
+    {
+      "id": "ha-long-sea",
+      "name": "Toàn cảnh Vịnh Hạ Long từ đảo Ti Tốp",
+      "lat": 20.8589,
+      "lng": 107.0794,
+      "panoramaUrl": "/images/journey/03-ha-long-bay.jpg",
+      "depthMapUrl": "/images/journey/03-ha-long-bay-depth.png"
+    }
+  ],
+  "landmarks": [],
+  "assetStatus": "pending_splat_and_mesh",
+  "assetLicense": "CC BY 4.0",
+  "sourceAttribution": "Jakub Hałun · Wikimedia Commons"
+}

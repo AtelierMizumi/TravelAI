@@ -1,28 +1,37 @@
+import "@/styles/travelai-tokens.css";
 import { HoverFeedback } from "@/components/hover-feedback";
 import { MotionIcon } from "@/components/motion-icon";
 import { DepthStage } from "@/components/depth-stage";
+import {
+  scrollToHomepageSection,
+  useHeroOverlayActive,
+} from "@/hero-journey/hero-nav-state";
 import { Image } from "expo-image";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useCompactNavigation } from "@/hooks/use-compact-navigation";
 import { primaryTabs } from "@/navigation/tabs";
-import { Ionicons } from "@expo/vector-icons";
-import { DefaultTheme, ThemeProvider, Link, Stack, router, usePathname, useSegments, type Href } from "expo-router";
-import { StatusBar } from "expo-status-bar";
-import { useEffect, useRef, useState } from "react";
+import { HydrationSafeIonicon as Ionicons } from "@/components/hydration-safe-icon";
 import {
+  DefaultTheme,
+  ThemeProvider,
+  Link,
+  Stack,
+  router,
+  usePathname,
+  useSegments,
+  type Href,
+} from "expo-router";
+import { ThemeModeProvider, useTheme } from "@/context/theme";
+import { StatusBar } from "expo-status-bar";
+import { useState } from "react";
+import {
+  Platform,
   Pressable,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from "react-native";
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withSequence,
-  withTiming,
-} from "react-native-reanimated";
 import {
   SafeAreaProvider,
   useSafeAreaInsets,
@@ -33,13 +42,17 @@ import { Support } from "@/components/support";
 import { Nav, ui } from "@/components/ui";
 import { useRealtime } from "@/hooks/use-realtime";
 import { useResource } from "@/hooks/use-resource";
-import { TIER_PALETTES, headerProfileLabel } from "@/services/monetization-helpers";
+import { getTierPalette, headerProfileLabel } from "@/services/monetization-helpers";
 import type { Settings } from "@/services/types";
 
-const navigation = primaryTabs.map(tab => ({ title: tab.label, href: tab.route }));
+const navigation = primaryTabs.map((tab) => ({
+  title: tab.label,
+  href: tab.route,
+}));
 
-function NotificationBell() {
+function NotificationBell({ light = false }: { light?: boolean }) {
   const { user } = useAuth();
+  const { tokens } = useTheme();
   const unread = useResource<{ count: number }>(
     user ? `/notifications/unread/${user.id}` : null,
     5000,
@@ -48,31 +61,18 @@ function NotificationBell() {
     user?.role === "ADMIN" ? "/notifications/unread/0" : null,
     5000,
   );
-  const rotation = useSharedValue(0);
-  const reducedMotion = useReducedMotion();
-  const previous = useRef<number | null>(null);
   const count = (unread.data?.count || 0) + (adminUnread.data?.count || 0);
   useRealtime(() => {
     unread.reload();
     adminUnread.reload();
   });
-  useEffect(() => {
-    if (
-      !reducedMotion &&
-      previous.current !== null &&
-      count > previous.current
-    ) {
-      rotation.value = withSequence(
-        withTiming(-14, { duration: 80 }),
-        withTiming(14, { duration: 120 }),
-        withTiming(0, { duration: 90 }),
-      );
-    }
-    previous.current = count;
-  }, [count, reducedMotion, rotation]);
-  const motion = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${rotation.value}deg` }],
-  }));
+  const BellIcon = (
+    <Ionicons
+      name="notifications-outline"
+      size={21}
+      color={light ? tokens.inkOnPhoto : tokens.ink}
+    />
+  );
   return (
     <Link href="/notifications" asChild>
       <Pressable
@@ -80,12 +80,17 @@ function NotificationBell() {
         accessibilityLabel={`Thông báo, ${count} chưa đọc`}
         style={styles.iconButton}
       >
-        <Animated.View style={motion}>
-          <Ionicons name="notifications-outline" size={23} color="#334155" />
-        </Animated.View>
+        {BellIcon}
         {count > 0 && (
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>{count > 99 ? "99+" : count}</Text>
+          <View
+            style={[
+              styles.badge,
+              { backgroundColor: tokens.danger, borderColor: tokens.surface },
+            ]}
+          >
+            <Text style={[styles.badgeText, { color: tokens.onAccent }]}>
+              {count > 99 ? "99+" : count}
+            </Text>
           </View>
         )}
       </Pressable>
@@ -94,7 +99,7 @@ function NotificationBell() {
 }
 
 function AppShell() {
-  const { user, loading: authLoading } = useAuth();
+  const { user } = useAuth();
   const membership = useMembership();
   const [upgradeHoveredPath, setUpgradeHoveredPath] = useState<string | null>(null);
   const [profileHoveredPath, setProfileHoveredPath] = useState<string | null>(null);
@@ -105,7 +110,6 @@ function AppShell() {
   const { width } = useWindowDimensions();
   const settings = useResource<Settings>("/system-settings", 30_000);
   const maintenance =
-    !authLoading &&
     settings.data?.maintenanceMode &&
     user?.role !== "ADMIN" &&
     pathname !== "/login";
@@ -114,56 +118,181 @@ function AppShell() {
   const hydrated = useHydrated();
   const segments = useSegments();
   const insideTabs = segments[0] === "(tabs)";
+  const heroOverlayActive = useHeroOverlayActive();
+  const onHomepageWeb = Platform.OS === "web" && pathname === "/";
+  const heroNav = hydrated && onHomepageWeb && heroOverlayActive;
+  const { mode: themeMode, tokens, toggleTheme } = useTheme();
+  const darkOrHeroNav = heroNav || themeMode === "dark";
+  const vipPalette = getTierPalette("VIP", themeMode);
+  const plusPalette = getTierPalette("PLUS", themeMode);
+
   return (
     <View
       style={{
         flex: 1,
-        backgroundColor: "#f2f8fc",
+        backgroundColor: tokens.bg,
         paddingTop: insets.top,
         paddingBottom: insideTabs ? 0 : insets.bottom,
       }}
     >
-      <HoverFeedback /><StatusBar style="dark" />
-      <View style={styles.header}>
-        <View style={styles.headerInner}>
+      <HoverFeedback />
+      <StatusBar style={darkOrHeroNav ? "light" : "dark"} />
+      <View
+        {...(Platform.OS === "web"
+          ? { dataSet: { heroNav: heroNav ? "true" : "false", theme: themeMode } }
+          : {})}
+        style={[
+          styles.header,
+          Platform.OS === "web"
+            ? ({ transition: "background-color 300ms ease, border-color 300ms ease" } as unknown as object)
+            : null,
+          !heroNav && {
+            backgroundColor: themeMode === "dark" ? "rgba(18, 24, 23, 0.96)" : "rgba(255, 253, 248, 0.96)",
+            borderBottomColor: tokens.border,
+          },
+          onHomepageWeb && {
+            position: "absolute",
+            top: insets.top,
+            left: 0,
+            right: 0,
+          },
+          heroNav && styles.headerOverHero,
+        ]}
+      >
+        <View
+          style={[
+            styles.headerInner,
+            hydrated && width < 600 && { paddingHorizontal: 16 },
+          ]}
+        >
           <View style={styles.headerTop}>
-            {!insideTabs && <Pressable accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.iconButton} onPress={() => router.canGoBack() ? router.back() : router.replace("/")}><Ionicons name="arrow-back" size={22} color="#087fba" /></Pressable>}
-            <Link href="/" asChild>
+            {!insideTabs && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Quay lại"
+                style={[
+                  styles.backButton,
+                  { backgroundColor: tokens.surface, borderColor: tokens.border },
+                ]}
+                onPress={() =>
+                  router.canGoBack() ? router.back() : router.replace("/")
+                }
+              >
+                <Ionicons
+                  name="arrow-back"
+                  size={20}
+                  color={tokens.ink}
+                />
+              </Pressable>
+            )}
+            <Link href="/" dismissTo asChild>
               <Pressable
                 accessibilityRole="link"
                 accessibilityLabel="TravelAI, trang chủ"
+                onPress={(e) => {
+                  if (pathname === "/" && scrollToHomepageSection("top")) {
+                    e.preventDefault();
+                  }
+                }}
                 style={styles.brand}
               >
-                <View style={styles.brandMark}>
-                  <Ionicons name="compass" size={22} color="#fff" />
+                <View
+                  style={[
+                    styles.brandMark,
+                    { backgroundColor: themeMode === "dark" ? tokens.accentGold : tokens.ink },
+                    heroNav && { backgroundColor: tokens.accentGold },
+                  ]}
+                >
+                  <Ionicons
+                    name="compass"
+                    size={20}
+                    color={darkOrHeroNav ? "#17120E" : tokens.surface}
+                  />
                 </View>
-                {(!compact || (hydrated && width >= 420)) && <Text style={styles.brandName}>
-                  Travel<Text style={styles.brandAccent}>AI</Text>
-                </Text>}
+                {(!compact || (hydrated && width >= 420)) && (
+                  <View style={styles.brandTextWrap}>
+                    <Text
+                      style={[
+                        styles.brandName,
+                        { color: tokens.ink },
+                        heroNav && styles.brandNameOverHero,
+                      ]}
+                    >
+                      Travel
+                      <Text
+                        style={[
+                          styles.brandAccent,
+                          { color: tokens.accent },
+                          heroNav && styles.brandAccentOverHero,
+                        ]}
+                      >
+                        AI
+                      </Text>
+                    </Text>
+                  </View>
+                )}
               </Pressable>
             </Link>
             {!compact && (
               <View style={styles.navRow}>
-                {navigation.map((item) => (
-                  <Link href={item.href} key={item.href} asChild>
-                    <Pressable
-                      accessibilityRole="link"
-                      style={StyleSheet.flatten([
-                        styles.navItem,
-                        pathname === item.href && styles.navActive,
-                      ])}
+                {navigation.map((item) => {
+                  const active = pathname === item.href;
+                  return (
+                    <Link
+                      href={item.href}
+                      key={item.href}
+                      dismissTo={item.href === "/"}
+                      asChild
                     >
-                      <Text
-                        style={[
-                          styles.navText,
-                          pathname === item.href && styles.navTextActive,
-                        ]}
+                      <Pressable
+                        accessibilityRole="link"
+                        onPress={(e) => {
+                          if (
+                            item.href === "/" &&
+                            pathname === "/" &&
+                            scrollToHomepageSection("top")
+                          ) {
+                            e.preventDefault();
+                          }
+                        }}
+                        style={StyleSheet.flatten([
+                          styles.navItem,
+                          active && { borderBottomColor: tokens.accent },
+                          heroNav && active && styles.navActiveOverHero,
+                        ])}
                       >
-                        {item.title}
-                      </Text>
-                    </Pressable>
-                  </Link>
-                ))}
+                        <Text
+                          style={[
+                            styles.navText,
+                            { color: tokens.muted },
+                            active && { color: tokens.ink, fontWeight: "700" },
+                            heroNav && styles.navTextOverHero,
+                            heroNav && active && styles.navTextActiveOverHero,
+                          ]}
+                        >
+                          {item.title}
+                        </Text>
+                      </Pressable>
+                    </Link>
+                  );
+                })}
+                {onHomepageWeb && (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => scrollToHomepageSection("hj-main-content")}
+                    style={styles.navItem}
+                  >
+                    <Text
+                      style={[
+                        styles.navText,
+                        { color: tokens.muted },
+                        heroNav && styles.navTextOverHero,
+                      ]}
+                    >
+                      Dịch vụ
+                    </Text>
+                  </Pressable>
+                )}
                 {user && (
                   <Link href={"/subscriptions" as Href} asChild>
                     <Pressable
@@ -174,21 +303,25 @@ function AppShell() {
                       onBlur={() => setUpgradeHoveredPath(null)}
                       style={StyleSheet.flatten([
                         styles.navItem,
-                        pathname === "/subscriptions" && styles.navActive,
-                        upgradeHovered &&
+                        pathname === "/subscriptions" && { borderBottomColor: tokens.accent },
+                        !heroNav &&
+                          upgradeHovered &&
                           (membership.isPremium && !membership.isVip
-                            ? styles.navPlusHover
-                            : styles.navVipHover),
+                            ? { backgroundColor: plusPalette.heroBg }
+                            : { backgroundColor: vipPalette.heroBg }),
                       ])}
                     >
                       <Text
                         style={[
                           styles.navText,
-                          pathname === "/subscriptions" && styles.navTextActive,
-                          upgradeHovered &&
+                          { color: tokens.muted },
+                          pathname === "/subscriptions" && { color: tokens.ink, fontWeight: "700" },
+                          heroNav && styles.navTextOverHero,
+                          !heroNav &&
+                            upgradeHovered &&
                             (membership.isPremium && !membership.isVip
-                              ? styles.navPlusHoverText
-                              : styles.navVipHoverText),
+                              ? { color: plusPalette.heroTitle, fontWeight: "800" }
+                              : { color: vipPalette.badgeText, fontWeight: "800" }),
                         ]}
                       >
                         {membership.isPremium ? "VIP Lounge" : "Nâng cấp VIP"}
@@ -198,21 +331,61 @@ function AppShell() {
                 )}
                 {user && (
                   <Link href="/settings" asChild>
-                    <Pressable style={styles.navItem}>
-                      <Text style={styles.navText}>Cài đặt</Text>
+                    <Pressable
+                      style={StyleSheet.flatten([
+                        styles.navItem,
+                        pathname === "/settings" && { borderBottomColor: tokens.accent },
+                      ])}
+                    >
+                      <Text
+                        style={[
+                          styles.navText,
+                          { color: tokens.muted },
+                          pathname === "/settings" && { color: tokens.ink, fontWeight: "700" },
+                          heroNav && styles.navTextOverHero,
+                        ]}
+                      >
+                        Cài đặt
+                      </Text>
                     </Pressable>
                   </Link>
                 )}
                 {user?.role === "ADMIN" && (
                   <Link href="/admin" asChild>
-                    <Pressable style={styles.navItem}>
-                      <Text style={styles.navText}>Quản trị</Text>
+                    <Pressable
+                      style={StyleSheet.flatten([
+                        styles.navItem,
+                        pathname === "/admin" && { borderBottomColor: tokens.accent },
+                      ])}
+                    >
+                      <Text
+                        style={[
+                          styles.navText,
+                          { color: tokens.muted },
+                          pathname === "/admin" && { color: tokens.ink, fontWeight: "700" },
+                          heroNav && styles.navTextOverHero,
+                        ]}
+                      >
+                        Quản trị
+                      </Text>
                     </Pressable>
                   </Link>
                 )}
               </View>
             )}
             <View style={styles.headerActions}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={themeMode === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
+                onPress={toggleTheme}
+                style={styles.iconButton}
+              >
+                <Ionicons
+                  name={themeMode === "dark" ? "sunny-outline" : "moon-outline"}
+                  size={20}
+                  color={darkOrHeroNav ? tokens.accentGold : tokens.ink}
+                />
+              </Pressable>
               {user && (
                 <Link href="/messages" asChild>
                   <Pressable
@@ -222,13 +395,13 @@ function AppShell() {
                   >
                     <Ionicons
                       name="chatbubble-ellipses-outline"
-                      size={22}
-                      color="#334155"
+                      size={20}
+                      color={darkOrHeroNav ? tokens.inkOnPhoto : tokens.ink}
                     />
                   </Pressable>
                 </Link>
               )}
-              <NotificationBell />
+              <NotificationBell light={darkOrHeroNav} />
               {compact && <Support inline />}
               <Link href={user ? "/profile" : "/login"} asChild>
                 <Pressable
@@ -244,9 +417,14 @@ function AppShell() {
                   onBlur={() => setProfileHoveredPath(null)}
                   style={StyleSheet.flatten([
                     styles.profileButton,
-                    profileHovered &&
+                    { backgroundColor: tokens.surface, borderColor: tokens.border },
+                    heroNav && styles.profileButtonOverHero,
+                    !heroNav &&
+                      profileHovered &&
                       membership.isPremium &&
-                      (membership.isVip ? styles.profileButtonVip : styles.profileButtonPlus),
+                      (membership.isVip
+                        ? { backgroundColor: vipPalette.heroBg, borderWidth: 1.5, borderColor: vipPalette.heroBorder }
+                        : { backgroundColor: plusPalette.heroBg, borderWidth: 1.5, borderColor: plusPalette.heroBorder }),
                   ])}
                 >
                   {user?.avatar ? (
@@ -255,13 +433,13 @@ function AppShell() {
                       source={{ uri: user.avatar }}
                       contentFit="cover"
                       style={[
-                        { width: 28, height: 28, borderRadius: 14 },
+                        { width: 26, height: 26, borderRadius: 13 },
                         profileHovered &&
                           membership.isPremium && {
                             borderWidth: 2,
                             borderColor: membership.isVip
-                              ? TIER_PALETTES.VIP.heroBorder
-                              : TIER_PALETTES.PLUS.heroBorder,
+                              ? vipPalette.heroBorder
+                              : plusPalette.heroBorder,
                           },
                       ]}
                       accessibilityLabel="Ảnh đại diện của bạn"
@@ -277,21 +455,62 @@ function AppShell() {
                       }
                       size={18}
                       color={
-                        profileHovered && membership.isPremium
+                        heroNav
                           ? membership.isVip
-                            ? TIER_PALETTES.VIP.badgeText
-                            : TIER_PALETTES.PLUS.heroTitle
-                          : "#075782"
+                            ? tokens.accentGold
+                            : tokens.inkOnPhoto
+                          : profileHovered && membership.isPremium
+                            ? membership.isVip
+                              ? vipPalette.badgeText
+                              : plusPalette.heroTitle
+                            : tokens.accent
                       }
                     />
+                  )}
+                  {user && membership.badge && (
+                    <View
+                      style={[
+                        styles.membershipChip,
+                        heroNav
+                          ? styles.membershipChipOverHero
+                          : {
+                              backgroundColor: membership.isVip
+                                ? vipPalette.badgeBg
+                                : plusPalette.badgeBg,
+                              borderColor: membership.isVip
+                                ? vipPalette.badgeBorder
+                                : plusPalette.badgeBorder,
+                            },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.membershipChipText,
+                          heroNav
+                            ? styles.membershipChipTextOverHero
+                            : {
+                                color: membership.isVip
+                                  ? vipPalette.badgeText
+                                  : plusPalette.badgeText,
+                              },
+                        ]}
+                      >
+                        {membership.badge}
+                      </Text>
+                    </View>
                   )}
                   {!compact && (
                     <Text
                       style={[
                         styles.profileText,
-                        profileHovered &&
+                        { color: tokens.ink },
+                        heroNav && styles.profileTextOverHero,
+                        !heroNav &&
+                          profileHovered &&
                           membership.isPremium &&
-                          (membership.isVip ? styles.profileTextVip : styles.profileTextPlus),
+                          (membership.isVip
+                            ? { color: vipPalette.badgeText, fontWeight: "900" }
+                            : { color: plusPalette.heroTitle, fontWeight: "900" }),
                       ]}
                     >
                       {headerProfileLabel(Boolean(user), membership.tier, membership.planName)}
@@ -301,7 +520,6 @@ function AppShell() {
               </Link>
             </View>
           </View>
-
         </View>
       </View>
       {maintenance ? (
@@ -311,7 +529,23 @@ function AppShell() {
           <Nav href="/login">Đăng nhập quản trị</Nav>
         </View>
       ) : (
-        <DepthStage><ThemeProvider value={{ ...DefaultTheme, colors: { ...DefaultTheme.colors, background: "transparent" } }}><Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "transparent" } }}><Stack.Screen name="(tabs)" /></Stack></ThemeProvider></DepthStage>
+        <DepthStage>
+          <ThemeProvider
+            value={{
+              ...DefaultTheme,
+              colors: { ...DefaultTheme.colors, background: "transparent" },
+            }}
+          >
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                contentStyle: { backgroundColor: "transparent" },
+              }}
+            >
+              <Stack.Screen name="(tabs)" />
+            </Stack>
+          </ThemeProvider>
+        </DepthStage>
       )}
       {!maintenance && !compact && <Support />}
       {!maintenance && !compact && pathname !== "/ai-chat" && (
@@ -319,145 +553,205 @@ function AppShell() {
           <Pressable
             accessibilityRole="link"
             accessibilityLabel="Mở trợ lý du lịch AI"
-            style={styles.aiButton}
+            style={StyleSheet.flatten([
+              styles.aiButton,
+              {
+                backgroundColor: tokens.accent,
+                borderColor: tokens.accentGold,
+                shadowColor: tokens.night,
+              },
+            ])}
           >
-            <MotionIcon name="sparkles" color="#fff" size={26} />
+            <MotionIcon name="sparkles" color={tokens.onAccent} size={24} />
           </Pressable>
         </Link>
       )}
     </View>
   );
 }
+
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
-      <AuthProvider>
-        <MembershipProvider>
-          <AppShell />
-        </MembershipProvider>
-      </AuthProvider>
+      <ThemeModeProvider>
+        <AuthProvider>
+          <MembershipProvider>
+            <AppShell />
+          </MembershipProvider>
+        </AuthProvider>
+      </ThemeModeProvider>
     </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
   header: {
-    backgroundColor: "#fff",
+    backgroundColor: "rgba(255, 253, 248, 0.96)",
     borderBottomWidth: 1,
-    borderBottomColor: "#e9eef7",
-    zIndex: 5,
+    borderBottomColor: "#E5D9C3",
+    zIndex: 50,
+  },
+  headerOverHero: {
+    backgroundColor: "transparent",
+    borderBottomColor: "rgba(255, 246, 230, 0.16)",
   },
   headerInner: {
     width: "100%",
     maxWidth: 1440,
     alignSelf: "center",
-    paddingHorizontal: 20,
+    paddingHorizontal: 28,
   },
   headerTop: {
     minHeight: 72,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 18,
+    gap: 16,
   },
-  brand: { flexDirection: "row", alignItems: "center", gap: 9 },
-  brandMark: {
+  backButton: {
     width: 40,
     height: 40,
-    borderRadius: 14,
-    backgroundColor: "#087fba",
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#E5D9C3",
+    backgroundColor: "#FFFDF8",
     alignItems: "center",
     justifyContent: "center",
   },
-  brandName: {
-    fontSize: 23,
-    fontWeight: "900",
-    letterSpacing: -0.8,
-    color: "#16233d",
+  brand: { flexDirection: "row", alignItems: "center", gap: 10 },
+  brandMark: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: "#1E2528",
+    alignItems: "center",
+    justifyContent: "center",
   },
-  brandAccent: { color: "#087fba" },
+  brandMarkOverHero: {
+    backgroundColor: "#F2B863",
+  },
+  brandTextWrap: { justifyContent: "center" },
+  brandName: {
+    fontSize: 21,
+    fontWeight: "800",
+    letterSpacing: -0.6,
+    color: "#1E2528",
+  },
+  brandNameOverHero: {
+    color: "#FFF6E6",
+  },
+  brandAccent: { color: "#C8643B" },
+  brandAccentOverHero: { color: "#F2B863" },
   navRow: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
+    gap: 6,
   },
-  compactNav: { alignItems: "center", gap: 4, paddingBottom: 8 },
-  navItem: { paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12 },
-  navActive: { backgroundColor: "#e2f3fc" },
-  navText: { fontSize: 14, fontWeight: "600", color: "#65718a" },
-  navTextActive: { color: "#087fba" },
+  navItem: {
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+    borderBottomWidth: 2,
+    borderBottomColor: "transparent",
+  },
+  navActive: {
+    backgroundColor: "transparent",
+    borderBottomColor: "#C8643B",
+  },
+  navActiveOverHero: {
+    borderBottomColor: "#F2B863",
+  },
+  navText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#665B4F",
+    letterSpacing: 0.1,
+  },
+  navTextOverHero: {
+    color: "rgba(255, 246, 230, 0.85)",
+  },
+  navTextActive: { color: "#1E2528", fontWeight: "700" },
+  navTextActiveOverHero: { color: "#FFF6E6", fontWeight: "700" },
   navPlusHover: {
-    backgroundColor: TIER_PALETTES.PLUS.heroBg,
+    backgroundColor: getTierPalette("PLUS", "light").heroBg,
   },
-  navPlusHoverText: { color: TIER_PALETTES.PLUS.heroTitle, fontWeight: "800" },
+  navPlusHoverText: { color: "#FFFDF8", fontWeight: "800" },
   navVipHover: {
-    backgroundColor: TIER_PALETTES.VIP.heroBg,
+    backgroundColor: "#231911",
   },
-  navVipHoverText: { color: TIER_PALETTES.VIP.badgeText, fontWeight: "800" },
-  headerActions: { flexDirection: "row", alignItems: "center", gap: 5 },
+  navVipHoverText: { color: "#F4BD58", fontWeight: "800" },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
   iconButton: {
-    width: 43,
-    height: 43,
-    borderRadius: 14,
+    width: 42,
+    height: 42,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: "transparent",
   },
   profileButton: {
     minWidth: 42,
     height: 42,
-    paddingHorizontal: 12,
-    borderRadius: 14,
+    paddingHorizontal: 13,
+    borderRadius: 12,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 7,
-    backgroundColor: "#e2f3fc",
+    gap: 8,
+    borderWidth: 1,
   },
-  profileText: { color: "#075782", fontWeight: "700", fontSize: 13 },
-  profileButtonPlus: {
-    backgroundColor: TIER_PALETTES.PLUS.heroBg,
-    borderWidth: 1.5,
-    borderColor: TIER_PALETTES.PLUS.heroBorder,
+  profileButtonOverHero: {
+    backgroundColor: "rgba(255, 246, 230, 0.12)",
+    borderColor: "rgba(255, 246, 230, 0.3)",
   },
-  profileTextPlus: { color: TIER_PALETTES.PLUS.heroTitle, fontWeight: "900" },
-  profileButtonVip: {
-    backgroundColor: TIER_PALETTES.VIP.heroBg,
-    borderWidth: 1.5,
-    borderColor: TIER_PALETTES.VIP.heroBorder,
+  profileText: { fontWeight: "700", fontSize: 13 },
+  profileTextOverHero: { color: "#FFF6E6" },
+  membershipChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: 1,
   },
-  profileTextVip: { color: TIER_PALETTES.VIP.badgeText, fontWeight: "900" },
+  membershipChipOverHero: {
+    backgroundColor: "rgba(255, 246, 230, 0.16)",
+    borderColor: "rgba(244, 189, 88, 0.58)",
+  },
+  membershipChipText: {
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.2,
+  },
+  membershipChipTextOverHero: {
+    color: "#FFFDF8",
+  },
   badge: {
     position: "absolute",
-    right: 2,
-    top: 2,
+    right: 3,
+    top: 3,
     minWidth: 18,
     height: 18,
-    paddingHorizontal: 3,
+    paddingHorizontal: 4,
     borderRadius: 9,
-    backgroundColor: "#ef4444",
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1.5,
-    borderColor: "#fff",
   },
-  badgeText: { color: "#fff", fontSize: 9, fontWeight: "800" },
+  badgeText: { fontSize: 9, fontWeight: "800" },
   aiButton: {
     position: "absolute",
-    right: 20,
-    bottom: 20,
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    backgroundColor: "#087fba",
+    right: 24,
+    bottom: 24,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#075782",
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 5 },
-    elevation: 8,
+    shadowOpacity: 0.22,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
   },
-  pressed: { opacity: 0.7 },
 });

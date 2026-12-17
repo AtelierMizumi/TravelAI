@@ -1,117 +1,55 @@
 /* =====================================================================
-   SLIDE-OVER DETAIL DRAWER, POSTCARD EDITOR & MEMBERSHIP PRICING
-   Reused from hero-journey detail.js with background inert/focus restoration,
-   preventScroll focus management, portal cleanup, and shared Esc support.
-   ===================================================================== */
-import { escapeHtml, wait } from './utils.js';
-import { applyImageSource } from './images.js';
-import {
-  buildDetailViewModel,
-  createFocusRestorer,
-  formatVnd,
-  setBackgroundInert
-} from './detail-helpers.js';
+   NGĂN KÉO CHI TIẾT & KẾT NỐI ĐỊNH TUYẾN THẬT  (tiền tố .hj- + destroy)
 
-export function buildDetailMarkup() {
-  return `
-    <aside class="hj-detail hj-root" aria-hidden="true" data-lenis-prevent>
-      <div class="hj-detail__scrim" data-hj-close></div>
-      <div class="hj-detail__postcard" aria-hidden="true">
-        <span class="hj-dt-postcard-mono">Bưu thiếp · Hội An</span>
-        <p class="hj-dt-postcard-txt is-empty">Ghi vài dòng cảm nhận tại phố cổ…</p>
-        <i class="hj-detail__sign">— kỷ niệm hành trình</i>
-      </div>
-      <div class="hj-detail__panel" role="dialog" aria-modal="true" aria-labelledby="hjDtName">
-        <header class="hj-detail__head">
-          <p class="hj-eyebrow hj-dt-eyebrow">Hội An · Thắng cảnh</p>
-          <button class="hj-detail__x" type="button" data-hj-close aria-label="Đóng">×</button>
-        </header>
-        <div class="hj-detail__hero"><img class="hj-dt-img" alt=""></div>
-        <div>
-          <h3 class="hj-detail__title hj-dt-name" id="hjDtName">—</h3>
-          <p class="hj-detail__short hj-dt-short"></p>
-          <p class="hj-detail__desc hj-dt-desc"></p>
-        </div>
-        <div class="hj-detail__box">
-          <p class="hj-label hj-dt-story-lbl">Câu chuyện &amp; lịch sử</p>
-          <p class="hj-detail__txt hj-dt-story"></p>
-        </div>
-        <div class="hj-detail__grid">
-          <div class="hj-detail__box">
-            <p class="hj-label hj-dt-where-lbl">Giờ mở cửa</p>
-            <p class="hj-detail__txt hj-dt-where"></p>
-          </div>
-          <div class="hj-detail__box">
-            <p class="hj-label">Chi phí tham khảo</p>
-            <p class="hj-detail__txt hj-dt-price"></p>
-          </div>
-        </div>
-        <div class="hj-detail__box hj-dt-addr-grp">
-          <p class="hj-label">Địa chỉ</p>
-          <p class="hj-detail__txt hj-dt-addr"></p>
-        </div>
-        <div class="hj-detail__box hj-dt-member-box" hidden></div>
-        <div class="hj-icard__quota hj-dt-quota" hidden></div>
-        <label class="hj-detail__box">
-          <span class="hj-label">Viết lên bưu thiếp kỷ niệm</span>
-          <textarea class="hj-dt-note" maxlength="140" rows="2" placeholder="Ghi vài dòng cảm nhận tại phố cổ…"></textarea>
-        </label>
-        <footer class="hj-detail__foot"></footer>
-      </div>
-    </aside>
-  `;
+   Các nút hành động nối thẳng tới router của travelai-system:
+   - "Xem trên bản đồ"      -> Google Maps theo tọa độ (lat,lng) hoặc tìm chính xác địa danh
+   - "Lên lịch trình AI"    -> /ai-chat?dest=... (hoặc Mở VIP Concierge)
+   - "Hỏi AI về di sản này" -> /ai-chat?dest=...&prompt=...
+   - "Xem tour"             -> /booking/tours?dest=...
+   - "Xem khách sạn"        -> /booking/hotels?dest=...
+   ===================================================================== */
+import { wait } from './utils.js';
+import { applyImageSource } from './images.js';
+
+function formatVnd(amount) {
+  if (typeof amount !== 'number' || !Number.isFinite(amount)) return '';
+  return `${Math.round(amount).toLocaleString('vi-VN')}₫`;
+}
+
+function escapeHtml(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 export function createDetail({
   el,
   inertTargets = [],
-  listenKeyboard = true,
   getUserState = () => ({}),
   onOpen = () => {},
   onClose = () => {},
   onAction = () => {}
-} = {}) {
-  if (!el) {
-    return {
-      open() {},
-      close() {},
-      type: async () => {},
-      refreshUserState() {},
-      get isOpen() { return false; },
-      destroy() {}
-    };
-  }
-
-  const q = (s) => el.querySelector?.(s) || null;
-  const setText = (sel, text) => {
-    const node = q(sel);
-    if (node) node.textContent = text;
-  };
-
-  const msg = q('.hj-dt-note');
-  const cardText = q('.hj-dt-postcard-txt');
-  const memberBox = q('.hj-dt-member-box');
-  const quotaBox = q('.hj-dt-quota');
-  const foot = q('.hj-detail__foot');
-  const focusRestorer = createFocusRestorer();
-
-  let cur = null;
-  let typing = 0;
-  let destroyed = false;
-  let focusTimer = 0;
+}) {
+  const $ = s => el.querySelector(s);
+  const msg = $('.hj-dt-note'), cardText = $('.hj-dt-postcard-txt');
+  const memberBox = $('.hj-dt-member-box');
+  const quotaBox = $('.hj-dt-quota');
+  const foot = $('.hj-detail__foot');
+  let cur = null, typing = 0;
 
   function syncPostcard() {
-    if (!msg || !cardText) return;
     cardText.textContent = msg.value || 'Ghi vài dòng cảm nhận tại phố cổ…';
-    cardText.classList?.toggle('is-empty', !msg.value);
+    cardText.classList.toggle('is-empty', !msg.value);
   }
-  msg?.addEventListener('input', syncPostcard);
+  msg.addEventListener('input', syncPostcard);
 
   function renderMemberPricing(dest) {
     if (!memberBox) return;
     const state = getUserState() || {};
-    const topTour = dest?.tours?.[0];
-    const topHotel = dest?.hotels?.[0];
+    const topTour = dest.tours?.[0];
+    const topHotel = dest.hotels?.[0];
 
     if (!topTour && !topHotel) {
       memberBox.hidden = true;
@@ -127,11 +65,9 @@ export function createDetail({
         <div class="hj-detail__member-price">
           <span>Tour gợi ý · <strong>${escapeHtml(topTour.name)}</strong></span>
           <span>
-            ${
-              hasDiscount
-                ? `<span class="hj-detail__strike">${formatVnd(topTour.price)}</span><span class="hj-detail__promo">${formatVnd(topTour.memberPrice)} (-${state.discountPercent}%)</span>`
-                : `<strong>${formatVnd(topTour.price)}</strong> · <span class="hj-detail__promo">VIP ${formatVnd(topTour.vipTeaserPrice)}</span>`
-            }
+            ${hasDiscount
+              ? `<span class="hj-detail__strike">${formatVnd(topTour.price)}</span><span class="hj-detail__promo">${formatVnd(topTour.memberPrice)} (-${state.discountPercent}%)</span>`
+              : `<strong>${formatVnd(topTour.price)}</strong> · <span class="hj-detail__promo">VIP ${formatVnd(topTour.vipTeaserPrice)}</span>`}
           </span>
         </div>
       `);
@@ -142,11 +78,9 @@ export function createDetail({
         <div class="hj-detail__member-price">
           <span>Khách sạn · <strong>${escapeHtml(topHotel.name)}</strong></span>
           <span>
-            ${
-              hasDiscount
-                ? `<span class="hj-detail__strike">${formatVnd(topHotel.price)}</span><span class="hj-detail__promo">${formatVnd(topHotel.memberPrice)} (-${state.discountPercent}%)</span>`
-                : `<strong>${formatVnd(topHotel.price)}</strong> · <span class="hj-detail__promo">VIP ${formatVnd(topHotel.vipTeaserPrice)}</span>`
-            }
+            ${hasDiscount
+              ? `<span class="hj-detail__strike">${formatVnd(topHotel.price)}</span><span class="hj-detail__promo">${formatVnd(topHotel.memberPrice)} (-${state.discountPercent}%)</span>`
+              : `<strong>${formatVnd(topHotel.price)}</strong> · <span class="hj-detail__promo">VIP ${formatVnd(topHotel.vipTeaserPrice)}</span>`}
           </span>
         </div>
       `);
@@ -159,16 +93,23 @@ export function createDetail({
            <button type="button" class="hj-btn hj-btn--accent" data-hj-dt="subscriptions">Nâng cấp gói</button>
          </div>`;
 
-    const destName = dest?.key || dest?.name || dest?.province || '';
     memberBox.innerHTML = `
-      <p class="hj-label">Ưu đãi hội viên &amp; đặt dịch vụ tại ${escapeHtml(destName)}</p>
+      <p class="hj-label">Ưu đãi hội viên &amp; đặt dịch vụ tại ${escapeHtml(dest.key)}</p>
       ${rows.join('')}
       ${tierBanner}
     `;
   }
 
-  function renderFooterActions(item, kind, vm) {
+  function renderFooterActions(item, kind) {
     if (!foot) return;
+    const state = getUserState() || {};
+    const isDish = kind === 'dish';
+    const aiLabel = state.isVip
+      ? 'Mở VIP Concierge'
+      : state.isPremium
+        ? 'Lên lịch trình VIP'
+        : 'Lên lịch trình AI';
+
     if (item.isSponsored) {
       foot.innerHTML = `
         <button class="hj-btn hj-btn--line" type="button" data-hj-dt="map">Xem trên bản đồ</button>
@@ -177,10 +118,10 @@ export function createDetail({
       return;
     }
 
-    if (kind === 'dish') {
+    if (isDish) {
       foot.innerHTML = `
         <button class="hj-btn hj-btn--line" type="button" data-hj-dt="tours">Xem tour</button>
-        <button class="hj-btn hj-btn--dark" type="button" data-hj-dt="itinerary">${escapeHtml(vm.aiLabel)}</button>
+        <button class="hj-btn hj-btn--dark" type="button" data-hj-dt="itinerary">${aiLabel}</button>
       `;
       return;
     }
@@ -190,107 +131,100 @@ export function createDetail({
       <button class="hj-btn hj-btn--line" type="button" data-hj-dt="tours">Xem tour</button>
       <button class="hj-btn hj-btn--line" type="button" data-hj-dt="hotels">Xem khách sạn</button>
       <button class="hj-btn hj-btn--line" type="button" data-hj-dt="ai-heritage">Hỏi AI về di sản này</button>
-      <button class="hj-btn hj-btn--dark" type="button" data-hj-dt="itinerary">${escapeHtml(vm.aiLabel)}</button>
+      <button class="hj-btn hj-btn--dark" type="button" data-hj-dt="itinerary">${aiLabel}</button>
     `;
   }
 
+  let returnFocus = null;
+  function setBackgroundInert(on) {
+    inertTargets.forEach(t => {
+      t.inert = on;
+      if (on) t.setAttribute('aria-hidden', 'true');
+      else t.removeAttribute('aria-hidden');
+    });
+  }
+
   function open(item, kind = 'landmark', dest, triggerEl = null) {
-    if (destroyed || !item || !dest) return;
+    if (!item || !dest) return;
     cur = { item, kind, dest };
-    const state = getUserState() || {};
-    const vm = buildDetailViewModel(item, kind, dest, state);
+    returnFocus = triggerEl || (typeof document !== 'undefined' ? document.activeElement : null);
+    const isDish = kind === 'dish';
 
-    setText('.hj-dt-eyebrow', vm.eyebrow);
-    setText('.hj-dt-postcard-mono', vm.postcardMono);
-    const imgEl = q('.hj-dt-img');
-    if (imgEl) {
-      applyImageSource(imgEl, item.img, { eager: true, label: item.name });
-      imgEl.alt = item.name || '';
-    }
-    setText('.hj-dt-name', item.name || '');
-    setText('.hj-dt-short', item.short || '');
-    setText('.hj-dt-desc', vm.desc);
-    setText('.hj-dt-story-lbl', vm.storyLabel);
-    setText('.hj-dt-story', vm.story);
-    setText('.hj-dt-where-lbl', vm.whereLabel);
-    setText('.hj-dt-where', vm.whereValue);
-    setText('.hj-dt-price', vm.price);
+    $('.hj-dt-eyebrow').textContent = item.isSponsored
+      ? `${dest.key} · ${item.sponsoredBadge || 'Tài trợ'}`
+      : `${dest.key} · ${isDish ? 'Ẩm thực đặc sản' : 'Thắng cảnh di sản'}`;
+    $('.hj-dt-postcard-mono').textContent = `Bưu thiếp · ${dest.key}`;
+    applyImageSource($('.hj-dt-img'), item.img, { eager: true, label: item.name });
+    $('.hj-dt-img').alt = item.name;
+    $('.hj-dt-name').textContent = item.name;
+    $('.hj-dt-short').textContent = item.short;
+    $('.hj-dt-desc').textContent = item.attribution
+      ? `${item.desc} (Ảnh: ${item.attribution}${item.license ? ` · ${item.license}` : ''})`
+      : item.desc;
 
-    const addrBox = q('.hj-dt-addr-grp');
-    if (addrBox) addrBox.hidden = vm.addressHidden;
-    if (!vm.addressHidden) setText('.hj-dt-addr', vm.address);
+    $('.hj-dt-story-lbl').textContent = isDish ? 'Hương vị đặc trưng' : 'Câu chuyện & lịch sử';
+    $('.hj-dt-story').textContent = isDish ? item.taste : item.history;
+
+    $('.hj-dt-where-lbl').textContent = isDish ? 'Ăn ở đâu ngon' : 'Giờ mở cửa';
+    $('.hj-dt-where').textContent = isDish ? item.whereToEat : item.hours;
+
+    $('.hj-dt-price').textContent = item.price || 'Tham quan tự do';
+    const addrBox = $('.hj-dt-addr-grp');
+    addrBox.hidden = isDish;
+    if (!isDish) $('.hj-dt-addr').textContent = item.address || '';
 
     renderMemberPricing(dest);
-    renderFooterActions(item, kind, vm);
+    renderFooterActions(item, kind);
 
     if (quotaBox) {
       quotaBox.hidden = true;
       quotaBox.innerHTML = '';
     }
 
-    if (msg) {
-      msg.value = '';
-      syncPostcard();
-    }
+    msg.value = '';
+    syncPostcard();
 
-    if (!el.classList?.contains('is-on')) {
-      focusRestorer.capture(triggerEl || (typeof document !== 'undefined' ? document.activeElement : null));
-    }
-
-    setBackgroundInert(inertTargets, true);
-    el.classList?.add('is-on');
-    el.setAttribute?.('aria-hidden', 'false');
+    el.classList.add('is-on');
+    el.setAttribute('aria-hidden', 'false');
+    setBackgroundInert(true);
     onOpen();
 
-    if (!el.closest?.('.hj-root')?.classList?.contains('hj-is-auto')) {
-      clearTimeout(focusTimer);
-      focusTimer = setTimeout(() => {
-        if (!destroyed && el.classList?.contains('is-on')) {
-          q('.hj-detail__x')?.focus?.({ preventScroll: true });
-        }
-      }, 60);
+    if (!el.closest('.hj-root')?.classList.contains('hj-is-auto')) {
+      setTimeout(() => $('.hj-detail__x')?.focus({ preventScroll: true }), 60);
     }
   }
 
-  function close({ restoreFocus = true } = {}) {
-    clearTimeout(focusTimer);
-    if (!el.classList?.contains('is-on')) return false;
+  function close() {
+    if (!el.classList.contains('is-on')) return;
     typing++;
-    el.classList?.remove('is-on');
-    el.setAttribute?.('aria-hidden', 'true');
-    setBackgroundInert(inertTargets, false);
-    if (restoreFocus) focusRestorer.restore();
+    el.classList.remove('is-on');
+    el.setAttribute('aria-hidden', 'true');
+    setBackgroundInert(false);
+    const back = returnFocus;
+    returnFocus = null;
+    back?.focus?.({ preventScroll: true });
     onClose();
-    return true;
   }
 
   async function type(text, alive = () => true) {
-    if (!msg) return;
     const id = ++typing;
     msg.value = '';
     for (const ch of Array.from(text)) {
-      if (id !== typing || !alive() || destroyed) return;
+      if (id !== typing || !alive()) return;
       msg.value += ch;
       syncPostcard();
       await wait(ch === ' ' ? 60 : 35);
     }
   }
 
-  const closeBtns = [...(el.querySelectorAll?.('[data-hj-close]') || [])];
-  const onCloseClick = () => close({ restoreFocus: true });
-  closeBtns.forEach((b) => b.addEventListener('click', onCloseClick));
+  const closeBtns = [...el.querySelectorAll('[data-hj-close]')];
+  closeBtns.forEach(b => b.addEventListener('click', close));
 
-  const onKeyDown = (e) => {
-    if (e.key === 'Escape' && el.classList?.contains('is-on')) {
-      close({ restoreFocus: true });
-    }
-  };
-  if (listenKeyboard && typeof window !== 'undefined') {
-    window.addEventListener('keydown', onKeyDown);
-  }
+  const onKeyDown = e => { if (e.key === 'Escape') close(); };
+  window.addEventListener('keydown', onKeyDown);
 
-  const onPanelClick = (e) => {
-    const btn = e.target?.closest?.('[data-hj-dt]');
+  const onPanelClick = e => {
+    const btn = e.target.closest('[data-hj-dt]');
     if (!btn || !cur) return;
     const typeKey = btn.dataset.hjDt;
     const { dest, item } = cur;
@@ -307,11 +241,11 @@ export function createDetail({
       return;
     }
 
-    close({ restoreFocus: false });
+    close();
     onAction({
       type: typeKey,
       dest: dest.slug,
-      destName: dest.key || dest.name || dest.province,
+      destName: dest.key,
       query: dest.tourQuery,
       province: dest.province,
       itemName: item.name,
@@ -324,32 +258,25 @@ export function createDetail({
       targetId: item.targetId
     });
   };
-  el.addEventListener?.('click', onPanelClick);
+  el.addEventListener('click', onPanelClick);
 
   return {
     open,
     close,
     type,
     refreshUserState: () => {
-      if (cur && el.classList?.contains('is-on')) {
+      if (cur && el.classList.contains('is-on')) {
         renderMemberPricing(cur.dest);
-        renderFooterActions(cur.item, cur.kind, buildDetailViewModel(cur.item, cur.kind, cur.dest, getUserState() || {}));
+        renderFooterActions(cur.item, cur.kind);
       }
     },
-    get isOpen() {
-      return Boolean(el.classList?.contains('is-on'));
-    },
+    get isOpen() { return el.classList.contains('is-on'); },
     destroy() {
-      if (destroyed) return;
-      destroyed = true;
-      close({ restoreFocus: false });
-      msg?.removeEventListener('input', syncPostcard);
-      closeBtns.forEach((b) => b.removeEventListener('click', onCloseClick));
-      if (listenKeyboard && typeof window !== 'undefined') {
-        window.removeEventListener('keydown', onKeyDown);
-      }
-      el.removeEventListener?.('click', onPanelClick);
-      el.remove?.();
+      close();
+      msg.removeEventListener('input', syncPostcard);
+      closeBtns.forEach(b => b.removeEventListener('click', close));
+      window.removeEventListener('keydown', onKeyDown);
+      el.removeEventListener('click', onPanelClick);
     }
   };
 }

@@ -11,11 +11,13 @@ import {
 import { Image } from "expo-image";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import { useAuth } from "@/context/auth";
-import type { HeroNavigateAction, HeroUserState } from "@/hero-journey/main";
-import { apiBaseUrl } from "@/services/api";
+import { useMembership } from "@/context/membership";
+import { api, apiBaseUrl } from "@/services/api";
 import {
   buildFallbackHeroDestinations,
   buildHeroActionRoute,
+  checkHeroAiQuota,
+  loadHeroSponsoredCampaigns,
   loadSyncedHeroDestinations,
   readActiveHeroStage,
   readCachedHeroDestinationsSync,
@@ -25,6 +27,8 @@ import {
   type HeroDishItem,
   type HeroLandmarkItem,
 } from "@/services/hero-sync";
+import { useTheme } from "@/context/theme";
+import { TASTE_OF_VIETNAM_REGIONS } from "@/services/vietnam-culture-food";
 
 type NativeSelection =
   | { kind: "landmark"; item: HeroLandmarkItem }
@@ -36,54 +40,41 @@ export interface DestinationFramesProps extends PropsWithChildren {
   destination?: HeroDestination | null;
   destinations?: HeroDestination[];
   initialSpot?: string;
-  userState?: HeroUserState;
-  forceFlat?: boolean;
-  onSponsoredImpression?: (campaignId: string) => void;
-  onNavigate?: (action: HeroNavigateAction) => void;
 }
 
-const PALETTE = {
-  bg: "#FBF5E8",
-  surface: "#FFFDF8",
-  surfaceAlt: "#F3E9D6",
-  border: "#D8C5A5",
-  ink: "#2B2118",
-  inkMuted: "#6E5D4F",
-  accent: "#C8643C",
-  onAccent: "#FFFDF8",
-  overlay: "rgba(20, 14, 10, 0.52)",
-};
+function formatVnd(amount: number) {
+  return `${Math.round(amount).toLocaleString("vi-VN")}₫`;
+}
 
 export function DestinationFrames({
   mode = "hero",
   destination = null,
   destinations: providedDestinations,
   initialSpot,
-  userState,
-  onNavigate: customOnNavigate,
   children,
 }: DestinationFramesProps) {
   const isHero = mode === "hero";
   const { user } = useAuth();
+  const membership = useMembership();
+  const { tokens } = useTheme();
   const searchParams = useLocalSearchParams<{ dest?: string; spot?: string }>();
-  const discountPercent = userState?.discountPercent || 0;
 
   const [destinations, setDestinations] = useState<HeroDestination[]>(() => {
     if (destination) return [destination];
     if (providedDestinations?.length) return providedDestinations;
     return (
-      readCachedHeroDestinationsSync({ discountPercent }) ||
-      buildFallbackHeroDestinations(discountPercent)
+      readCachedHeroDestinationsSync({
+        cultureRegions: TASTE_OF_VIETNAM_REGIONS,
+        discountPercent: membership.discountPercent,
+      }) || buildFallbackHeroDestinations(membership.discountPercent)
     );
   });
   const [stageIndex, setStageIndex] = useState(0);
   const [selected, setSelected] = useState<NativeSelection>(null);
+  const [quotaError, setQuotaError] = useState<string | null>(null);
 
   const effectiveDestinations = destination ? [destination] : destinations;
-  const effectiveStageIndex = destination
-    ? 0
-    : Math.max(0, Math.min(effectiveDestinations.length - 1, stageIndex));
-  const activeDest = effectiveDestinations[effectiveStageIndex] || effectiveDestinations[0];
+  const effectiveStageIndex = destination ? 0 : stageIndex;
 
   useEffect(() => {
     if (destination) {
@@ -94,26 +85,25 @@ export function DestinationFrames({
         [destination],
       );
       if (deepLink && typeof deepLink.itemIndex === "number") {
-        const timer = setTimeout(() => {
+        const raf = requestAnimationFrame(() => {
           if (deepLink.kind === "dish" && destination.dishes[deepLink.itemIndex!]) {
             setSelected({ kind: "dish", item: destination.dishes[deepLink.itemIndex!] });
           } else if (destination.landmarks[deepLink.itemIndex!]) {
             setSelected({ kind: "landmark", item: destination.landmarks[deepLink.itemIndex!] });
           }
-        }, 0);
-        return () => clearTimeout(timer);
+        });
+        return () => cancelAnimationFrame(raf);
       }
       return;
     }
 
-    if (providedDestinations?.length) return;
-
     let cancelled = false;
     void loadSyncedHeroDestinations({
       apiBase: apiBaseUrl(),
-      discountPercent,
+      cultureRegions: TASTE_OF_VIETNAM_REGIONS,
+      discountPercent: membership.discountPercent,
     }).then(({ destinations: loaded }) => {
-      if (cancelled || !loaded.length) return;
+      if (cancelled) return;
       setDestinations(loaded);
       const deepLink = resolveHeroDeepLink(
         searchParams.dest || searchParams.spot
@@ -123,38 +113,91 @@ export function DestinationFrames({
       );
       if (deepLink) {
         setStageIndex(deepLink.destIndex);
-        const target = loaded[deepLink.destIndex];
-        if (target && typeof deepLink.itemIndex === "number") {
-          if (deepLink.kind === "dish" && target.dishes[deepLink.itemIndex]) {
-            setSelected({ kind: "dish", item: target.dishes[deepLink.itemIndex] });
-          } else if (target.landmarks[deepLink.itemIndex]) {
-            setSelected({ kind: "landmark", item: target.landmarks[deepLink.itemIndex] });
+        const targetDest = loaded[deepLink.destIndex];
+        if (targetDest && typeof deepLink.itemIndex === "number") {
+          if (deepLink.kind === "dish" && targetDest.dishes[deepLink.itemIndex]) {
+            setSelected({ kind: "dish", item: targetDest.dishes[deepLink.itemIndex] });
+          } else if (targetDest.landmarks[deepLink.itemIndex]) {
+            setSelected({ kind: "landmark", item: targetDest.landmarks[deepLink.itemIndex] });
           }
         }
-      } else {
+      } else if (isHero) {
         setStageIndex(readActiveHeroStage(loaded));
       }
+      void loadHeroSponsoredCampaigns(apiBaseUrl(), isHero ? "HOME_FEED" : "DESTINATION");
     });
 
     return () => {
       cancelled = true;
     };
   }, [
+    isHero,
     destination,
-    providedDestinations,
-    discountPercent,
+    membership.discountPercent,
     initialSpot,
     searchParams.dest,
     searchParams.spot,
   ]);
 
-  const handleAction = (action: HeroNavigateAction) => {
-    setSelected(null);
-    if (customOnNavigate) {
-      customOnNavigate(action);
+  const activeDest = effectiveDestinations[effectiveStageIndex] || effectiveDestinations[0];
+
+  useEffect(() => {
+    if (isHero && activeDest?.slug) {
+      saveActiveHeroStage(activeDest.slug);
+    }
+    if (activeDest?.sponsoredCampaign?.id) {
+      void api(
+        `/monetization/sponsored/${encodeURIComponent(activeDest.sponsoredCampaign.id)}/impression`,
+        { method: "POST" },
+      ).catch(() => {});
+    }
+  }, [isHero, activeDest]);
+
+  const quotaStatus = checkHeroAiQuota(user ? membership.summary?.aiQuota : null);
+
+  const navigateAction = (
+    type:
+      | "map"
+      | "itinerary"
+      | "ai-heritage"
+      | "tours"
+      | "hotels"
+      | "subscriptions"
+      | "my-trips"
+      | "sponsored",
+    item?: HeroLandmarkItem | HeroDishItem,
+  ) => {
+    if ((type === "itinerary" || type === "ai-heritage") && !quotaStatus.allowed) {
+      setQuotaError(quotaStatus.message);
       return;
     }
-    const route = buildHeroActionRoute(action);
+    setQuotaError(null);
+
+    const landmarkItem = item as HeroLandmarkItem | undefined;
+    if (type === "sponsored" && landmarkItem?.campaignId) {
+      void api(
+        `/monetization/sponsored/${encodeURIComponent(landmarkItem.campaignId)}/click`,
+        { method: "POST" },
+      ).catch(() => {});
+    }
+
+    const route = buildHeroActionRoute({
+      type,
+      dest: activeDest.slug,
+      destName: activeDest.key,
+      province: activeDest.province,
+      query: activeDest.tourQuery,
+      itemName: item?.name || activeDest.key,
+      placeId: landmarkItem?.placeId ?? activeDest.leadPlaceId,
+      latitude: landmarkItem?.latitude ?? null,
+      longitude: landmarkItem?.longitude ?? null,
+      mapUrl: item?.mapUrl,
+      campaignId: landmarkItem?.campaignId,
+      targetKind: landmarkItem?.targetKind,
+      targetId: landmarkItem?.targetId,
+    });
+
+    setSelected(null);
     if (route.externalUrl) {
       void Linking.openURL(route.externalUrl);
       return;
@@ -165,326 +208,357 @@ export function DestinationFrames({
     } as unknown as Href);
   };
 
-  if (!activeDest) return <>{children}</>;
+  const aiLabel = membership.isVip
+    ? "Mở VIP Concierge"
+    : membership.isPremium
+      ? "Lên lịch trình VIP"
+      : "Lên lịch trình AI";
 
-  const accentColor = activeDest.accent || PALETTE.accent;
-  const greetingName = userState?.userName || user?.name || null;
+  const frameContent = (
+    <View testID={`destination-frames-${mode}`} style={[styles.heroCard, { backgroundColor: tokens.night }, !isHero && styles.pageCard]}>
+      <Text style={[styles.eyebrow, { color: activeDest.accent || tokens.accentGold }]}>
+        {activeDest.region.toUpperCase()}
+      </Text>
+      <Text style={isHero ? styles.title : styles.pageTitle}>{activeDest.key.toUpperCase()}</Text>
+      <Text style={styles.tagline}>{activeDest.line}</Text>
+
+      {isHero && user && (
+        <View style={styles.userRow}>
+          <Text style={styles.userGreet}>
+            Xin chào {user.name}
+            {membership.badge ? ` · ${membership.badge}` : ""}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => navigateAction("my-trips")}
+            style={[styles.shortcutPill, { backgroundColor: activeDest.accent || tokens.accentGold }]}
+          >
+            <Text style={styles.shortcutPillText}>Lịch trình của bạn</Text>
+          </Pressable>
+        </View>
+      )}
+
+      {isHero && effectiveDestinations.length > 1 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stageRow}>
+          {effectiveDestinations.map((dest, idx) => {
+            const on = idx === effectiveStageIndex;
+            return (
+              <Pressable
+                key={dest.slug}
+                accessibilityRole="button"
+                onPress={() => setStageIndex(idx)}
+                style={[
+                  styles.stageChip,
+                  on && { backgroundColor: dest.accent || tokens.accentGold, borderColor: "transparent" },
+                ]}
+              >
+                <Text style={[styles.stageChipText, on && styles.stageChipTextActive]}>
+                  {dest.key}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      )}
+
+      <Text style={styles.sectionLabel}>THẮNG CẢNH DI SẢN · VUỐT NGANG</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.carousel}>
+        {activeDest.landmarks.length > 0 ? (
+          activeDest.landmarks.map((lm) => (
+            <Pressable
+              key={lm.id}
+              accessibilityRole="button"
+              onPress={() => {
+                setQuotaError(null);
+                setSelected({ kind: "landmark", item: lm });
+              }}
+              style={[styles.polaroid, { backgroundColor: tokens.surface, borderColor: tokens.border }]}
+            >
+              <Image source={{ uri: lm.img }} contentFit="cover" style={styles.polaroidImg} />
+              {lm.isSponsored && (
+                <View style={[styles.sponsoredTag, { backgroundColor: tokens.warningSoft, borderColor: tokens.warning }]}>
+                  <Text style={[styles.sponsoredTagText, { color: tokens.warning }]}>{lm.sponsoredBadge || "Tài trợ"}</Text>
+                </View>
+              )}
+              <Text numberOfLines={1} style={[styles.polaroidCap, { color: tokens.ink }]}>
+                {lm.name}
+              </Text>
+            </Pressable>
+          ))
+        ) : (
+          <View style={[styles.polaroid, { backgroundColor: tokens.surface, borderColor: tokens.border }]}>
+            <Text style={[styles.polaroidCap, { color: tokens.muted }]}>Đang cập nhật</Text>
+          </View>
+        )}
+      </ScrollView>
+
+      <Text style={styles.sectionLabel}>ẨM THỰC ĐẶC SẢN · VUỐT NGANG</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.carousel}>
+        {activeDest.dishes.length > 0 ? (
+          activeDest.dishes.map((ds) => (
+            <Pressable
+              key={ds.id}
+              accessibilityRole="button"
+              onPress={() => {
+                setQuotaError(null);
+                setSelected({ kind: "dish", item: ds });
+              }}
+              style={[styles.polaroid, { backgroundColor: tokens.surface, borderColor: tokens.border }]}
+            >
+              <Image source={{ uri: ds.img }} contentFit="cover" style={styles.polaroidImg} />
+              <Text numberOfLines={1} style={[styles.polaroidCap, { color: tokens.ink }]}>
+                {ds.name}
+              </Text>
+            </Pressable>
+          ))
+        ) : (
+          <View style={[styles.polaroid, { backgroundColor: tokens.surface, borderColor: tokens.border }]}>
+            <Text style={[styles.polaroidCap, { color: tokens.muted }]}>Đang cập nhật</Text>
+          </View>
+        )}
+      </ScrollView>
+    </View>
+  );
+
+  const modalNode = (
+    <Modal
+      visible={!!selected}
+      animationType="slide"
+      transparent
+      onRequestClose={() => setSelected(null)}
+    >
+      <View style={styles.modalBackdrop}>
+        <ScrollView style={[styles.modalSheet, { backgroundColor: tokens.bg }]} contentContainerStyle={styles.modalContent}>
+          {selected && (
+            <>
+              <View style={styles.modalHead}>
+                <Text style={[styles.modalEyebrow, { color: tokens.accent }]}>
+                  {activeDest.key} · {selected.kind === "dish" ? "Ẩm thực" : "Thắng cảnh"}
+                </Text>
+                <Pressable onPress={() => setSelected(null)} style={[styles.closeBtn, { backgroundColor: tokens.surface, borderColor: tokens.border }]}>
+                  <Text style={[styles.closeBtnText, { color: tokens.ink }]}>×</Text>
+                </Pressable>
+              </View>
+              {!!selected.item.img && (
+                <Image
+                  source={{ uri: selected.item.img }}
+                  contentFit="cover"
+                  style={styles.modalPhoto}
+                />
+              )}
+              <Text style={[styles.modalTitle, { color: tokens.ink }]}>{selected.item.name}</Text>
+              <Text style={[styles.modalShort, { color: tokens.accent }]}>{selected.item.short}</Text>
+              <Text style={[styles.modalDesc, { color: tokens.ink }]}>{selected.item.desc}</Text>
+
+              {(activeDest.tours[0] || activeDest.hotels[0]) && (
+                <View style={[styles.memberBox, { backgroundColor: tokens.surfaceAlt, borderColor: tokens.border }]}>
+                  <Text style={[styles.memberBoxTitle, { color: tokens.ink }]}>
+                    Ưu đãi hội viên tại {activeDest.key}
+                  </Text>
+                  {activeDest.tours[0] && (
+                    <Text style={[styles.memberRowText, { color: tokens.ink }]}>
+                      Tour {activeDest.tours[0].name}:{" "}
+                      {membership.discountPercent > 0
+                        ? `${formatVnd(activeDest.tours[0].memberPrice)} (-${membership.discountPercent}%)`
+                        : `${formatVnd(activeDest.tours[0].price)} · VIP ${formatVnd(activeDest.tours[0].vipTeaserPrice)}`}
+                    </Text>
+                  )}
+                  {!membership.isPremium && (
+                    <Pressable onPress={() => navigateAction("subscriptions")}>
+                      <Text style={[styles.upgradeLink, { color: tokens.accent }]}>
+                        Nâng cấp TravelAI Plus (-5%) / VIP (-10%) →
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+              )}
+
+              {quotaError && (
+                <View style={[styles.quotaWarn, { backgroundColor: tokens.warningSoft, borderColor: tokens.warning }]}>
+                  <Text style={[styles.quotaWarnText, { color: tokens.warning }]}>{quotaError}</Text>
+                  <Pressable onPress={() => navigateAction("subscriptions")}>
+                    <Text style={[styles.upgradeLink, { color: tokens.accent }]}>Nâng cấp ngay →</Text>
+                  </Pressable>
+                </View>
+              )}
+
+              <View style={styles.actionRow}>
+                {selected.kind === "landmark" ? (
+                  <>
+                    <Pressable onPress={() => navigateAction("map", selected.item)} style={[styles.btnSecondary, { backgroundColor: tokens.surface, borderColor: tokens.border }]}>
+                      <Text style={[styles.btnSecondaryText, { color: tokens.ink }]}>Xem trên bản đồ</Text>
+                    </Pressable>
+                    <Pressable onPress={() => navigateAction("tours", selected.item)} style={[styles.btnSecondary, { backgroundColor: tokens.surface, borderColor: tokens.border }]}>
+                      <Text style={[styles.btnSecondaryText, { color: tokens.ink }]}>Xem tour</Text>
+                    </Pressable>
+                    <Pressable onPress={() => navigateAction("hotels", selected.item)} style={[styles.btnSecondary, { backgroundColor: tokens.surface, borderColor: tokens.border }]}>
+                      <Text style={[styles.btnSecondaryText, { color: tokens.ink }]}>Xem khách sạn</Text>
+                    </Pressable>
+                    <Pressable onPress={() => navigateAction("ai-heritage", selected.item)} style={[styles.btnSecondary, { backgroundColor: tokens.surface, borderColor: tokens.border }]}>
+                      <Text style={[styles.btnSecondaryText, { color: tokens.ink }]}>Hỏi AI về di sản này</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() =>
+                        navigateAction(
+                          (selected.item as HeroLandmarkItem).isSponsored ? "sponsored" : "itinerary",
+                          selected.item,
+                        )
+                      }
+                      style={[styles.btnPrimary, { backgroundColor: tokens.accent }]}
+                    >
+                      <Text style={[styles.btnPrimaryText, { color: tokens.onAccent }]}>
+                        {(selected.item as HeroLandmarkItem).isSponsored ? "Xem ưu đãi tài trợ" : aiLabel}
+                      </Text>
+                    </Pressable>
+                  </>
+                ) : (
+                  <>
+                    <Pressable onPress={() => navigateAction("tours", selected.item)} style={[styles.btnSecondary, { backgroundColor: tokens.surface, borderColor: tokens.border }]}>
+                      <Text style={[styles.btnSecondaryText, { color: tokens.ink }]}>Xem tour</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => navigateAction("itinerary", selected.item)}
+                      style={[styles.btnPrimary, { backgroundColor: tokens.accent }]}
+                    >
+                      <Text style={[styles.btnPrimaryText, { color: tokens.onAccent }]}>{aiLabel}</Text>
+                    </Pressable>
+                  </>
+                )}
+              </View>
+            </>
+          )}
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+
+  if (!isHero) {
+    return (
+      <View>
+        {frameContent}
+        {modalNode}
+        {children}
+      </View>
+    );
+  }
 
   return (
-    <View style={styles.root} testID={`destination-frames-${mode}`}>
-      <View style={[styles.banner, !isHero && styles.bannerPage]}>
-        {activeDest.bg ? (
-          <Image
-            source={{ uri: activeDest.bg }}
-            style={StyleSheet.absoluteFill}
-            contentFit="cover"
-          />
-        ) : null}
-        <View style={styles.scrim} />
-
-        <View style={styles.headerBlock}>
-          {isHero && greetingName ? (
-            <Text style={styles.greeting}>Xin chào {greetingName}</Text>
-          ) : null}
-          <Text style={styles.kicker}>{activeDest.region || activeDest.province}</Text>
-          <Text style={styles.title}>{activeDest.key}</Text>
-          <Text style={styles.sub}>{activeDest.line}</Text>
-
-          {isHero && effectiveDestinations.length > 1 ? (
-            <View style={styles.stageRow}>
-              {effectiveDestinations.map((item, idx) => {
-                const active = idx === effectiveStageIndex;
-                return (
-                  <Pressable
-                    key={item.slug}
-                    onPress={() => {
-                      setStageIndex(idx);
-                      setSelected(null);
-                      saveActiveHeroStage(item.slug);
-                    }}
-                    style={[
-                      styles.stagePill,
-                      active && { backgroundColor: accentColor, borderColor: accentColor },
-                    ]}
-                  >
-                    <Text style={styles.stagePillText}>{item.key}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          ) : null}
-        </View>
-      </View>
-
-      <View style={styles.railsWrap}>
-        <Text style={styles.railLabel}>Thắng cảnh · {activeDest.key}</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.railRow}>
-          {activeDest.landmarks.map((item, idx) => {
-            const isSelected = selected?.kind === "landmark" && selected.item.id === item.id;
-            return (
-              <Pressable
-                key={item.id || `lm-${idx}`}
-                testID={`frame-landmark-${idx}`}
-                onPress={() => setSelected(isSelected ? null : { kind: "landmark", item })}
-                style={[styles.card, isSelected && { borderColor: accentColor, borderWidth: 2 }]}
-              >
-                {item.img ? (
-                  <Image source={{ uri: item.img }} style={styles.cardImg} contentFit="cover" />
-                ) : (
-                  <View style={[styles.cardImg, styles.cardPlaceholder]}>
-                    <Text style={styles.placeholderText}>Đang cập nhật ảnh</Text>
-                  </View>
-                )}
-                <Text style={styles.cardTitle} numberOfLines={1}>
-                  {item.name}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-
-        <Text style={styles.railLabel}>Ẩm thực địa phương · {activeDest.key}</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.railRow}>
-          {activeDest.dishes.map((item, idx) => {
-            const isSelected = selected?.kind === "dish" && selected.item.id === item.id;
-            return (
-              <Pressable
-                key={item.id || `dish-${idx}`}
-                testID={`frame-dish-${idx}`}
-                onPress={() => setSelected(isSelected ? null : { kind: "dish", item })}
-                style={[styles.card, isSelected && { borderColor: accentColor, borderWidth: 2 }]}
-              >
-                {item.img ? (
-                  <Image source={{ uri: item.img }} style={styles.cardImg} contentFit="cover" />
-                ) : (
-                  <View style={[styles.cardImg, styles.cardPlaceholder]}>
-                    <Text style={styles.placeholderText}>Đang cập nhật ảnh</Text>
-                  </View>
-                )}
-                <Text style={styles.cardTitle} numberOfLines={1}>
-                  {item.name}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
-
-      <Modal
-        visible={Boolean(selected)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setSelected(null)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard} testID="destination-frames-detail-card">
-            <Text style={[styles.modalKicker, { color: accentColor }]}>
-              {selected?.kind === "dish" ? "Ẩm thực" : "Thắng cảnh"} · {activeDest.key}
-            </Text>
-            <Text style={styles.modalTitle}>{selected?.item.name}</Text>
-            <Text style={styles.modalBody}>{selected?.item.short || selected?.item.desc}</Text>
-
-            <View style={styles.modalActions}>
-              <Pressable
-                style={[styles.actionBtn, { backgroundColor: accentColor }]}
-                onPress={() =>
-                  selected &&
-                  handleAction({
-                    type: "map",
-                    dest: activeDest.slug,
-                    destName: activeDest.key,
-                    province: activeDest.province,
-                    itemName: selected.item.name,
-                    placeId: selected.kind === "landmark" ? selected.item.placeId : undefined,
-                    latitude: selected.kind === "landmark" ? selected.item.latitude ?? null : null,
-                    longitude: selected.kind === "landmark" ? selected.item.longitude ?? null : null,
-                    mapUrl: selected.item.mapUrl,
-                  })
-                }
-              >
-                <Text style={styles.actionPrimaryText}>Xem trên bản đồ</Text>
-              </Pressable>
-              <Pressable style={styles.closeBtn} onPress={() => setSelected(null)}>
-                <Text style={styles.closeBtnText}>Đóng</Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
+    <ScrollView style={[styles.scroll, { backgroundColor: tokens.bg }]} contentContainerStyle={styles.scrollContent}>
+      {frameContent}
+      {modalNode}
       {children}
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
-    width: "100%",
-    backgroundColor: PALETTE.bg,
-  },
-  banner: {
-    minHeight: 340,
-    justifyContent: "flex-end",
-    overflow: "hidden",
-    backgroundColor: "#231B15",
-  },
-  bannerPage: {
-    minHeight: 240,
-    borderRadius: 18,
-  },
-  scrim: {
-    position: "absolute",
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: PALETTE.overlay,
-  },
-  headerBlock: {
-    padding: 20,
-    gap: 6,
-  },
-  greeting: {
-    color: "#F8DFB4",
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  kicker: {
-    color: "#F8DFB4",
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 1.4,
-    textTransform: "uppercase",
-  },
-  title: {
-    color: PALETTE.onAccent,
-    fontSize: 32,
-    fontWeight: "700",
-  },
-  sub: {
-    color: "rgba(255,251,242,0.9)",
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  stageRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginTop: 8,
-  },
-  stagePill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: "rgba(255,251,242,0.4)",
-    backgroundColor: "rgba(20,14,10,0.45)",
-  },
-  stagePillText: {
-    color: PALETTE.onAccent,
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  railsWrap: {
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+  scroll: { flex: 1 },
+  scrollContent: { paddingBottom: 32 },
+  heroCard: {
+    paddingHorizontal: 18,
+    paddingTop: 22,
+    paddingBottom: 24,
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
     gap: 10,
   },
-  railLabel: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: PALETTE.ink,
+  pageCard: {
+    borderRadius: 14,
   },
-  railRow: {
-    gap: 12,
-    paddingBottom: 6,
-  },
-  card: {
-    width: 152,
-    padding: 8,
-    borderRadius: 12,
-    backgroundColor: PALETTE.surface,
-    borderWidth: 1,
-    borderColor: PALETTE.border,
-    gap: 8,
-  },
-  cardImg: {
-    width: "100%",
-    height: 104,
-    borderRadius: 8,
-    backgroundColor: PALETTE.surfaceAlt,
-  },
-  cardPlaceholder: {
-    alignItems: "center",
+  eyebrow: { fontSize: 11, fontWeight: "700", letterSpacing: 1.4 },
+  title: { fontSize: 32, fontWeight: "800", color: "#FFF6E6", letterSpacing: -0.5 },
+  pageTitle: { fontSize: 26, fontWeight: "800", color: "#FFF6E6", letterSpacing: -0.3 },
+  tagline: { fontSize: 14, lineHeight: 20, color: "#E5D9C3" },
+  userRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 2 },
+  userGreet: { color: "#FFF6E6", fontSize: 12, fontWeight: "600" },
+  shortcutPill: { minHeight: 44, justifyContent: "center", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 },
+  shortcutPillText: { color: "#171412", fontSize: 12, fontWeight: "700" },
+  stageRow: { gap: 8, paddingVertical: 6 },
+  stageChip: {
+    minHeight: 44,
     justifyContent: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "rgba(255,246,230,0.3)",
   },
-  placeholderText: {
-    fontSize: 11,
-    color: PALETTE.inkMuted,
+  stageChipText: { color: "#FFF6E6", fontSize: 13, fontWeight: "600" },
+  stageChipTextActive: { color: "#171412", fontWeight: "800" },
+  sectionLabel: { color: "#E5D9C3", fontSize: 10, fontWeight: "700", letterSpacing: 1.2, marginTop: 6 },
+  carousel: { gap: 12, paddingVertical: 4 },
+  polaroid: {
+    width: 158,
+    borderRadius: 14,
+    padding: 8,
+    gap: 6,
+    borderWidth: 1,
   },
-  cardTitle: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: PALETTE.ink,
-    textAlign: "center",
+  polaroidImg: { width: "100%", height: 112, borderRadius: 10 },
+  polaroidCap: { fontSize: 13, fontWeight: "700" },
+  sponsoredTag: {
+    position: "absolute",
+    top: 12,
+    right: 12,
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
   },
+  sponsoredTagText: { fontSize: 10, fontWeight: "700" },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: PALETTE.overlay,
-    justifyContent: "center",
-    padding: 20,
+    backgroundColor: "rgba(23,20,18,0.65)",
+    justifyContent: "flex-end",
   },
-  modalCard: {
-    borderRadius: 16,
-    padding: 20,
-    backgroundColor: PALETTE.surface,
-    borderWidth: 1,
-    borderColor: PALETTE.border,
-    gap: 10,
+  modalSheet: {
+    maxHeight: "75%",
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
   },
-  modalKicker: {
-    fontSize: 11,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 1,
-  },
-  modalTitle: {
-    fontSize: 20,
-    fontWeight: "700",
-    color: PALETTE.ink,
-  },
-  modalBody: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: PALETTE.inkMuted,
-  },
-  modalActions: {
-    flexDirection: "row",
-    gap: 10,
-    marginTop: 6,
-  },
-  actionBtn: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 10,
-    alignItems: "center",
-  },
-  actionPrimaryText: {
-    color: PALETTE.onAccent,
-    fontSize: 13,
-    fontWeight: "700",
-  },
+  modalContent: { padding: 20, gap: 12 },
+  modalHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  modalEyebrow: { fontSize: 11, fontWeight: "700", letterSpacing: 1.2, textTransform: "uppercase" },
   closeBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  closeBtnText: { fontSize: 20, fontWeight: "700" },
+  modalPhoto: { width: "100%", height: 190, borderRadius: 14 },
+  modalTitle: { fontSize: 22, fontWeight: "800" },
+  modalShort: { fontSize: 14, fontWeight: "600" },
+  modalDesc: { fontSize: 14, lineHeight: 21 },
+  memberBox: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 6 },
+  memberBoxTitle: { fontSize: 13, fontWeight: "700" },
+  memberRowText: { fontSize: 13 },
+  upgradeLink: { fontSize: 13, fontWeight: "700" },
+  quotaWarn: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    gap: 6,
+  },
+  quotaWarnText: { fontSize: 13 },
+  actionRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingTop: 4 },
+  btnSecondary: {
+    minHeight: 44,
+    justifyContent: "center",
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  btnSecondaryText: { fontWeight: "700", fontSize: 13 },
+  btnPrimary: {
+    minHeight: 44,
+    justifyContent: "center",
+    borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: PALETTE.border,
-    alignItems: "center",
   },
-  closeBtnText: {
-    color: PALETTE.ink,
-    fontSize: 13,
-    fontWeight: "600",
-  },
+  btnPrimaryText: { fontWeight: "700", fontSize: 13 },
 });

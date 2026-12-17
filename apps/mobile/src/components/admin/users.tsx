@@ -1,23 +1,21 @@
 import { useState } from "react";
 import { Switch, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { AdminButton, AdminPanel, adminList } from "@/components/admin/list-ui";
 import { Action, Card, ErrorText, Field, ui, useAction } from "@/components/ui";
+import { useTheme } from "@/context/theme";
 import { useResource } from "@/hooks/use-resource";
 import { api } from "@/services/api";
 import type { User } from "@/services/types";
 export function AdminUsers() {
+  const { tokens } = useTheme();
   const users = useResource<User[]>("/users");
   const [selected, setSelected] = useState<User | null>(null);
   const [creating, setCreating] = useState(false);
   return (
     <>
       <ErrorText message={users.error} />
-      <Action
-        title="Thêm người dùng"
-        onPress={() => {
-          setSelected(null);
-          setCreating(true);
-        }}
-      />
+      <View style={{ alignItems: "flex-start" }}><AdminButton title="Thêm người dùng" icon="add-outline" tone="primary" onPress={() => {setSelected(null);setCreating(true);}} /></View>
       {(creating || selected) && (
         <UserEditor
           key={selected?.id || "new"}
@@ -29,22 +27,11 @@ export function AdminUsers() {
           }}
         />
       )}
-      {users.data?.map((user) => (
-        <Card key={user.id}>
-          <Text style={ui.heading}>{user.name}</Text>
-          <Text style={ui.text}>
-            {user.email} · {user.role} · {user.status}
-          </Text>
-          <Action
-            secondary
-            title="Quản lý tài khoản"
-            onPress={() => {
-              setCreating(false);
-              setSelected(user);
-            }}
-          />
-        </Card>
-      ))}
+      <AdminPanel title="Tài khoản người dùng" count={users.data?.length}>
+        {users.loading && <Text style={adminList.empty}>Đang tải tài khoản…</Text>}
+        {!users.loading && users.data?.length === 0 && <Text style={adminList.empty}>Chưa có tài khoản.</Text>}
+        {users.data?.map(user => <View key={user.id} style={adminList.row}><View style={adminList.avatar}><Ionicons name="person-outline" size={19} color={tokens.accent} /></View><View style={adminList.body}><Text style={adminList.name}>{user.name || "Người dùng"}</Text><Text style={adminList.sub}>{user.email}</Text></View><View style={adminList.badge}><Text style={adminList.badgeText}>{user.role} · {user.status}</Text></View><AdminButton title="Quản lý" icon="create-outline" onPress={() => {setCreating(false);setSelected(user);}} /></View>)}
+      </AdminPanel>
     </>
   );
 }

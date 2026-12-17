@@ -1,11 +1,8 @@
-import { type PropsWithChildren, useEffect, useRef, useState } from "react";
+import { HydrationSafeIonicon as Ionicons } from "@/components/hydration-safe-icon";
 import { PinTabs } from "@/components/pin-ui";
-import { Ionicons } from "@expo/vector-icons";
-import { useRealtime } from "@/hooks/use-realtime";
-import Animated, { useReducedMotion, useSharedValue, useAnimatedStyle, withTiming } from "react-native-reanimated";
-import { Pressable, Text, View } from "react-native";
 import {
   Action,
+  Card,
   ErrorText,
   Nav,
   Screen,
@@ -13,86 +10,164 @@ import {
   useAction,
 } from "@/components/ui";
 import { useAuth } from "@/context/auth";
+import { useTheme } from "@/context/theme";
+import { useRealtime } from "@/hooks/use-realtime";
 import { useResource } from "@/hooks/use-resource";
 import { api } from "@/services/api";
 import type { Notification } from "@/services/types";
+import { type PropsWithChildren, useEffect, useRef, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+
 export default function Notifications() {
   const { user } = useAuth();
+  const { tokens } = useTheme();
   const [filter, setFilter] = useState("all");
   const resource = useResource<Notification[]>(
     user ? `/notifications/${user.id}` : null,
     5000,
   );
-  const adminResource = useResource<Notification[]>(user?.role === "ADMIN" ? "/notifications/0" : null, 5000);
+  const adminResource = useResource<Notification[]>(
+    user?.role === "ADMIN" ? "/notifications/0" : null,
+    5000,
+  );
   const action = useAction();
-  const refresh = () => { resource.reload(); adminResource.reload(); };
+  const refresh = () => {
+    resource.reload();
+    adminResource.reload();
+  };
   useRealtime(refresh);
   async function mutate(path: string, method: string) {
     await api(path, { method });
     refresh();
   }
-  const items = [...(resource.data || []), ...(adminResource.data || [])]
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const visible = items.filter(item => filter !== "unread" || !item.isRead);
+  const items = [
+    ...(resource.data || []),
+    ...(adminResource.data || []),
+  ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const visible = items.filter((item) => filter !== "unread" || !item.isRead);
+
   return (
     <Screen title="Thông báo" protected>
-      <Text style={ui.text}>Cập nhật chuyến đi, tin nhắn và hoạt động cộng đồng của bạn.</Text>
-      <PinTabs value={filter} onChange={setFilter} tabs={[{ id: "all", label: `Tất cả (${items.length})` }, { id: "unread", label: `Chưa đọc (${items.filter(item => !item.isRead).length})` }]} />
-      <ErrorText message={resource.error || adminResource.error || action.error} />
-      <Action
-        secondary
-        title="Đánh dấu tất cả đã đọc"
-        disabled={action.busy || !user}
-        onPress={() =>
-          action.run(async () => {
-            await mutate(`/notifications/read-all/${user!.id}`, "PUT");
-            if (user?.role === "ADMIN") await mutate("/notifications/read-all/0", "PUT");
-          })
-        }
-      />
-      {resource.data && visible.length === 0 && (
-        <Text style={ui.text}>Không có thông báo trong mục này.</Text>
-      )}
-      {visible.map((item) => (
-        <NotificationPanel key={item.id} item={item}>
-          <Text style={ui.text}>{item.message}</Text>
-          <Text style={ui.text}>{item.isRead ? "Đã đọc" : "Chưa đọc"}</Text>
-          {item.targetReference && (item.type.startsWith("BOOKING_") || item.type.startsWith("REMINDER_")) ? (
-            <Nav href={{ pathname: "/bookings/[id]", params: { id: item.targetReference } }}>Mở đặt chỗ</Nav>
-          ) : item.type === "MESSAGE" ? (
-            <Nav
-              href={{ pathname: "/messages", params: { peer: item.targetId } }}
-            >
-              Mở tin nhắn
-            </Nav>
-          ) : item.type.includes("POST") ||
-            item.type === "LIKE" ||
-            item.type === "COMMENT" ? (
-            <Nav href="/feed">Mở cộng đồng</Nav>
-          ) : (
-            <Nav href="/profile">Mở hồ sơ</Nav>
-          )}
-          <View style={ui.row}>
-          {!item.isRead && (
-            <Action
-              secondary
-              title="Đã đọc"
-              disabled={action.busy}
-              onPress={() =>
-                action.run(() =>
-                  mutate(`/notifications/read/${item.id}`, "PUT"),
-                )
-              }
-            />
-          )}
+      <View style={styles.toolbarWrap}>
+        <Text style={[ui.text, { color: tokens.ink }]}>
+          Cập nhật chuyến đi, tin nhắn và hoạt động cộng đồng của bạn.
+        </Text>
+        <View style={styles.toolbarRow}>
+          <PinTabs
+            value={filter}
+            onChange={setFilter}
+            tabs={[
+              { id: "all", label: `Tất cả (${items.length})` },
+              {
+                id: "unread",
+                label: `Chưa đọc (${items.filter((item) => !item.isRead).length})`,
+              },
+            ]}
+          />
           <Action
             secondary
-            title="Xóa thông báo"
-            disabled={action.busy}
+            title="Đánh dấu tất cả đã đọc"
+            disabled={action.busy || !user}
             onPress={() =>
-              action.run(() => mutate(`/notifications/${item.id}`, "DELETE"))
+              action.run(async () => {
+                await mutate(`/notifications/read-all/${user!.id}`, "PUT");
+                if (user?.role === "ADMIN")
+                  await mutate("/notifications/read-all/0", "PUT");
+              })
             }
           />
+        </View>
+      </View>
+
+      <ErrorText
+        message={resource.error || adminResource.error || action.error}
+      />
+
+      {resource.data && visible.length === 0 && (
+        <View style={{ width: "100%", maxWidth: 760, alignSelf: "center" }}>
+          <Card>
+            <Text style={[ui.text, { color: tokens.ink }]}>
+              Không có thông báo trong mục này.
+            </Text>
+          </Card>
+        </View>
+      )}
+
+      {visible.map((item) => (
+        <NotificationPanel key={item.id} item={item}>
+          <Text style={[styles.messageBody, { color: tokens.ink }]}>{item.message}</Text>
+          <View style={styles.metaRow}>
+            <View
+              style={[
+                styles.statusBadge,
+                {
+                  backgroundColor: item.isRead ? tokens.surfaceAlt : tokens.accentSoft,
+                  borderColor: item.isRead ? tokens.border : tokens.accent,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.statusText,
+                  { color: item.isRead ? tokens.inkMuted : tokens.accent },
+                  !item.isRead && { fontWeight: "700" },
+                ]}
+              >
+                {item.isRead ? "Đã đọc" : "Chưa đọc"}
+              </Text>
+            </View>
+            {item.targetReference &&
+            (item.type.startsWith("BOOKING_") ||
+              item.type.startsWith("REMINDER_")) ? (
+              <Nav
+                href={{
+                  pathname: "/bookings/[id]",
+                  params: { id: item.targetReference },
+                }}
+              >
+                Mở đặt chỗ
+              </Nav>
+            ) : item.type === "MESSAGE" ? (
+              <Nav
+                href={{ pathname: "/messages", params: { peer: item.targetId } }}
+              >
+                Mở tin nhắn
+              </Nav>
+            ) : item.type.includes("POST") ||
+              item.type === "LIKE" ||
+              item.type === "COMMENT" ? (
+              <Nav href="/feed">Mở cộng đồng</Nav>
+            ) : (
+              <Nav href="/profile">Mở hồ sơ</Nav>
+            )}
+          </View>
+          <View style={styles.panelActions}>
+            {!item.isRead && (
+              <Action
+                secondary
+                title="Đã đọc"
+                disabled={action.busy}
+                onPress={() =>
+                  action.run(() =>
+                    mutate(`/notifications/read/${item.id}`, "PUT"),
+                  )
+                }
+              />
+            )}
+            <Action
+              secondary
+              title="Xóa thông báo"
+              disabled={action.busy}
+              onPress={() =>
+                action.run(() => mutate(`/notifications/${item.id}`, "DELETE"))
+              }
+            />
           </View>
         </NotificationPanel>
       ))}
@@ -100,15 +175,20 @@ export default function Notifications() {
   );
 }
 
-/** Presentation-only disclosure; read/delete mutations remain owned by the screen. */
-function NotificationPanel({ item, children }: PropsWithChildren<{ item: Notification }>) {
+function NotificationPanel({
+  item,
+  children,
+}: PropsWithChildren<{ item: Notification }>) {
+  const { tokens } = useTheme();
   const [expanded, setExpanded] = useState(true);
   const [mounted, setMounted] = useState(true);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reducedMotion = useReducedMotion();
   const opacity = useSharedValue(1);
   const fade = useAnimatedStyle(() => ({ opacity: opacity.value }));
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
   function toggle() {
     if (timer.current) clearTimeout(timer.current);
     const next = !expanded;
@@ -120,16 +200,140 @@ function NotificationPanel({ item, children }: PropsWithChildren<{ item: Notific
       else timer.current = setTimeout(() => setMounted(false), 150);
     }
   }
-  return <View testID={`notification-${item.id}`} style={[ui.card, { width: "100%", maxWidth: 760, alignSelf: "center", padding: 14, borderRadius: 16, gap: 10, borderColor: item.isRead ? "#dce7ee" : "#8bc8e2", backgroundColor: item.isRead ? "#ffffff" : "#f0f9ff", shadowOpacity: 0.04, shadowRadius: 10 }]}>
-    <Pressable accessibilityRole="button" accessibilityLabel={item.title} accessibilityState={{ expanded }} onPress={toggle}
-      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, opacity: pressed ? 0.65 : 1, borderRadius: 10, minHeight: 44 })}>
-      <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: item.isRead ? "#eef3f7" : "#d6edfa", alignItems: "center", justifyContent: "center" }}>
-        <Ionicons name={item.type === "MESSAGE" ? "chatbubble-outline" : item.type.startsWith("BOOKING_") ? "calendar-outline" : "notifications-outline"} color="#087fba" size={18} />
-      </View>
-      <View style={{ flex: 1, gap: 3 }}><Text style={[ui.heading, { fontSize: 15, fontWeight: item.isRead ? "600" : "800" }]}>{item.title}</Text><Text style={{ color: "#526c80", fontSize: 12 }}>{new Date(item.createdAt).toLocaleString("vi-VN")}</Text></View>
-      {!item.isRead && <Text accessibilityLabel="Chưa đọc" style={{ color: "#087fba" }}>●</Text>}
-      <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={17} color="#426a83" />
-    </Pressable>
-    {mounted && <Animated.View pointerEvents={expanded ? "auto" : "none"} aria-hidden={!expanded} style={[{ gap: 8 }, fade]}>{children}</Animated.View>}
-  </View>;
+  return (
+    <View
+      testID={`notification-${item.id}`}
+      style={[
+        ui.card,
+        styles.panel,
+        {
+          borderColor: item.isRead ? tokens.border : tokens.accent,
+          backgroundColor: item.isRead ? tokens.surface : tokens.surfaceAlt,
+          borderRadius: tokens.radiusLg,
+          shadowColor: tokens.night,
+        },
+      ]}
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={item.title}
+        accessibilityState={{ expanded }}
+        onPress={toggle}
+        style={({ pressed }) => [
+          styles.panelHeader,
+          pressed && { opacity: 0.68 },
+        ]}
+      >
+        <View
+          style={[
+            styles.iconCircle,
+            { backgroundColor: item.isRead ? tokens.surfaceAlt : tokens.accentSoft },
+          ]}
+        >
+          <Ionicons
+            name={
+              item.type === "MESSAGE"
+                ? "chatbubble-outline"
+                : item.type.startsWith("BOOKING_")
+                  ? "calendar-outline"
+                  : "notifications-outline"
+            }
+            color={tokens.accent}
+            size={18}
+          />
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Text
+            style={[
+              styles.panelTitle,
+              { color: tokens.ink, fontWeight: item.isRead ? "600" : "800" },
+            ]}
+          >
+            {item.title}
+          </Text>
+          <Text style={[styles.timestamp, { color: tokens.inkMuted }]}>
+            {new Date(item.createdAt).toLocaleString("vi-VN")}
+          </Text>
+        </View>
+        {!item.isRead && (
+          <Text accessibilityLabel="Chưa đọc" style={[styles.unreadDot, { color: tokens.accent }]}>
+            ●
+          </Text>
+        )}
+        <Ionicons
+          name={expanded ? "chevron-up" : "chevron-down"}
+          size={17}
+          color={tokens.inkMuted}
+        />
+      </Pressable>
+      {mounted && (
+        <Animated.View
+          pointerEvents={expanded ? "auto" : "none"}
+          aria-hidden={!expanded}
+          style={[styles.panelBody, { borderTopColor: tokens.border }, fade]}
+        >
+          {children}
+        </Animated.View>
+      )}
+    </View>
+  );
 }
+
+const styles = StyleSheet.create({
+  toolbarWrap: {
+    width: "100%",
+    maxWidth: 760,
+    alignSelf: "center",
+    gap: 14,
+  },
+  toolbarRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  panel: {
+    width: "100%",
+    maxWidth: 760,
+    alignSelf: "center",
+    padding: 18,
+    gap: 10,
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+  },
+  panelHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderRadius: 10,
+    minHeight: 44,
+  },
+  iconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  panelTitle: { fontSize: 15, lineHeight: 21 },
+  timestamp: { fontSize: 12, fontVariant: ["tabular-nums"] },
+  unreadDot: { fontSize: 12 },
+  panelBody: { gap: 10, paddingTop: 10, borderTopWidth: 1 },
+  messageBody: { fontSize: 15, lineHeight: 23 },
+  metaRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  statusBadge: {
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderWidth: 1,
+  },
+  statusText: { fontSize: 12, fontWeight: "600" },
+  panelActions: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+});
