@@ -287,7 +287,8 @@ test.describe("Synced Hoi An Hero Journey E2E", () => {
     test.setTimeout(90000);
     const pageErrors: string[] = [];
     page.on("pageerror", (err) => pageErrors.push(err.message));
-    const ARTIFACTS = "/home/ngoc49/.gemini/antigravity/brain/3af8e78f-e059-4e2c-b5ca-36daaea24268";
+    // Screenshots go to HERO_SHOTS_DIR when set, otherwise to this test run's output folder.
+    const ARTIFACTS = process.env.HERO_SHOTS_DIR || test.info().outputDir;
 
     // 1. Desktop 1440px hero screenshot
     await page.setViewportSize({ width: 1440, height: 900 });

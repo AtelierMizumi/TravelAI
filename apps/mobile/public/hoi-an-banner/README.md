@@ -25,12 +25,12 @@ hoi-an-scroll-banner/
 Serve the folder over any static HTTP server:
 
 ```bash
-npx serve /home/ngoc49/WorkSpace/hoi-an-scroll-banner -l 8090
+npx serve <thư-mục-banner> -l 8090
 # or
-python3 -m http.server 8090 --directory /home/ngoc49/WorkSpace/hoi-an-scroll-banner
+python3 -m http.server 8090 --directory <thư-mục-banner>
 ```
 
-It is also mirrored to `/home/ngoc49/WorkSpace/travel-ai-system-public/apps/mobile/public/hoi-an-banner/` so when the TravelAI web server is running on port `8084`, you can open `http://localhost:8084/hoi-an-banner/index.html`.
+It is also mirrored to `<thư-mục-repo>/apps/mobile/public/hoi-an-banner/` so when the TravelAI web server is running on port `8084`, you can open `http://localhost:8084/hoi-an-banner/index.html`.
 
 ---
 
