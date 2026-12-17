@@ -175,12 +175,13 @@ test.describe("Synced Hoi An Hero Journey E2E", () => {
   test("logged-in user state syncs greeting, membership badge in both navbar modes, VIP pricing, and AI quota guard", async ({
     page,
     request,
+    baseURL,
   }) => {
     const pageErrors: string[] = [];
     page.on("pageerror", (err) => pageErrors.push(err.message));
 
     const uniqueEmail = `hero-e2e-${Date.now()}@example.com`;
-    const reg = await request.post("http://127.0.0.1:8080/api/auth/register", {
+    const reg = await request.post(`${baseURL}/api/auth/register`, {
       data: {
         name: "Ngoc Tester",
         email: uniqueEmail,
