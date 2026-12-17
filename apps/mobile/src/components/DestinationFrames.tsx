@@ -27,7 +27,7 @@ import {
   type HeroDishItem,
   type HeroLandmarkItem,
 } from "@/services/hero-sync";
-import { toNativeImageUri } from "@/hero-journey/native-image-uri";
+import { nativeImageSource } from "@/services/native-image";
 import { useTheme } from "@/context/theme";
 import { TASTE_OF_VIETNAM_REGIONS } from "@/services/vietnam-culture-food";
 
@@ -47,17 +47,10 @@ function formatVnd(amount: number) {
   return `${Math.round(amount).toLocaleString("vi-VN")}₫`;
 }
 
-// Native images need absolute URLs. Site-relative hero paths resolve against the
-// web origin; anything unresolvable renders no image instead of crashing Glide.
+// Native images need absolute URLs; unresolvable ones render nothing (see services/native-image).
 function renderNativeImage(raw: string | null | undefined, style: object) {
-  let origin = "";
-  try {
-    origin = apiBaseUrl().replace(/\/api\/?$/, "");
-  } catch {
-    origin = "";
-  }
-  const uri = toNativeImageUri(raw, origin);
-  return uri ? <Image source={{ uri }} contentFit="cover" style={style} /> : null;
+  const source = nativeImageSource(raw);
+  return source ? <Image source={source} contentFit="cover" style={style} /> : null;
 }
 
 export function DestinationFrames({
@@ -353,13 +346,7 @@ export function DestinationFrames({
                   <Text style={[styles.closeBtnText, { color: tokens.ink }]}>×</Text>
                 </Pressable>
               </View>
-              {!!selected.item.img && (
-                <Image
-                  source={{ uri: selected.item.img }}
-                  contentFit="cover"
-                  style={styles.modalPhoto}
-                />
-              )}
+              {renderNativeImage(selected.item.img, styles.modalPhoto)}
               <Text style={[styles.modalTitle, { color: tokens.ink }]}>{selected.item.name}</Text>
               <Text style={[styles.modalShort, { color: tokens.accent }]}>{selected.item.short}</Text>
               <Text style={[styles.modalDesc, { color: tokens.ink }]}>{selected.item.desc}</Text>

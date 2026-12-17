@@ -31,3 +31,19 @@ test('unresolvable values return null so the caller renders no image', () => {
   assert.equal(toNativeImageUri('', ORIGIN), null);
   assert.equal(toNativeImageUri(undefined, ORIGIN), null);
 });
+
+import fs from 'node:fs';
+import path from 'node:path';
+
+const NATIVE_IMAGE_FILES = [
+  'src/components/synchronized-discovery.tsx',
+  'src/components/DestinationFrames.tsx',
+  'src/services/landmark-media.ts',
+];
+
+test('native screens never hand a raw uri to expo-image; they go through nativeImageSource', () => {
+  for (const file of NATIVE_IMAGE_FILES) {
+    const source = fs.readFileSync(path.resolve(import.meta.dirname, '..', file), 'utf8');
+    assert.doesNotMatch(source, /source=\{\{\s*uri:/, `${file} passes a raw uri to Image`);
+  }
+});

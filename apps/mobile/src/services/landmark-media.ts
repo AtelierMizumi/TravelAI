@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import { nativeImageSource } from "./native-image";
 import type { Place } from "./types";
 import LOCAL_WEB_IMAGES_JSON from "./landmark-fallbacks.json";
 // Verified Wikimedia catalogue photos. Native requires bundle the assets for offline use.
@@ -112,8 +113,9 @@ export function landmarkImage(place: Pick<Place, "landmarkCode" | "imageUrl"> & 
     !place.imageUrl || place.imageUrl.startsWith("https://images.unsplash.com/")
       ? LOCAL_WEB_IMAGES_BY_NAME[normalizePlaceName(place.name)]
       : undefined;
-  if (localWeb) return { uri: localWeb };
-  return { uri: place.imageUrl || "" };
+  const raw = localWeb || place.imageUrl || "";
+  if (Platform.OS === "web") return { uri: raw };
+  return nativeImageSource(raw) ?? { uri: "" };
 }
 export function landmarkCredit(place: Pick<Place, "landmarkCode" | "imageUrl"> & { name?: string | null }) {
   return catalogPhoto(place)?.credit;

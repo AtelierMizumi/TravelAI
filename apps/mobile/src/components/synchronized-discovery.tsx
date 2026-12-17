@@ -1,5 +1,6 @@
 import { HydrationSafeIonicon as Ionicons } from "@/components/hydration-safe-icon";
 import { Image } from "expo-image";
+import { nativeImageSource } from "@/services/native-image";
 import { Link, router, type Href } from "expo-router";
 import { useRef, useState } from "react";
 import {
@@ -191,7 +192,7 @@ export function SynchronizedDiscoverySection({
             <View style={[styles.dossierTop, phone && styles.dossierTopPhone]}>
               <View style={[styles.dossierThumb, phone && styles.dossierThumbPhone]}>
                 <Image
-                  source={{ uri: world.heroMobileUrl }}
+                  source={nativeImageSource(world.heroMobileUrl) ?? { uri: "" }}
                   contentFit="cover"
                   transition={220}
                   style={StyleSheet.absoluteFill}
@@ -259,7 +260,7 @@ export function SynchronizedDiscoverySection({
               <View ref={dishStageRef} style={styles.mediaFrame43}>
                 <RadialWipeStage
                   activeKey={activeDish.id}
-                  source={{ uri: activeDish.imageUrl }}
+                  source={nativeImageSource(activeDish.imageUrl) ?? { uri: "" }}
                   accentColor={world.accentColor}
                   originPct={dishWipeOrigin}
                   style={StyleSheet.absoluteFill}
@@ -352,7 +353,7 @@ export function SynchronizedDiscoverySection({
                       >
                         <View style={styles.optionThumb}>
                           <Image
-                            source={{ uri: dish.imageUrl }}
+                            source={nativeImageSource(dish.imageUrl) ?? { uri: "" }}
                             contentFit="cover"
                             style={StyleSheet.absoluteFill}
                           />
@@ -403,7 +404,7 @@ export function SynchronizedDiscoverySection({
               <View ref={cultureStageRef} style={styles.mediaFrame43}>
                 <RadialWipeStage
                   activeKey={activeCulture.id}
-                  source={{ uri: activeCulture.imageUrl }}
+                  source={nativeImageSource(activeCulture.imageUrl) ?? { uri: "" }}
                   accentColor={world.accentColor}
                   originPct={cultureWipeOrigin}
                   style={StyleSheet.absoluteFill}
@@ -487,7 +488,7 @@ export function SynchronizedDiscoverySection({
                       >
                         <View style={styles.optionThumb}>
                           <Image
-                            source={{ uri: item.imageUrl }}
+                            source={nativeImageSource(item.imageUrl) ?? { uri: "" }}
                             contentFit="cover"
                             style={StyleSheet.absoluteFill}
                           />
