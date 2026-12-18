@@ -93,8 +93,12 @@ jobs:
       - name: Guard against duplicate tag on workflow_dispatch
         if: github.event_name == 'workflow_dispatch'
         run: |
-          if git rev-parse "refs/tags/${{ steps.ver.outputs.tag }}" >/dev/null 2>&1; then
-            echo "::error::Tag ${{ steps.ver.outputs.tag }} already exists."
+          # The Release workflow creates the tag first and starts this run from it, so an existing
+          # tag is fine when it points at the commit being built; anything else is a duplicate.
+          TAG_NAME="${{ steps.ver.outputs.tag }}"
+          if git rev-parse "refs/tags/${TAG_NAME}" >/dev/null 2>&1 \
+            && [[ "$(git rev-parse "refs/tags/${TAG_NAME}^{commit}")" != "$(git rev-parse HEAD)" ]]; then
+            echo "::error::Tag ${TAG_NAME} already exists on a different commit."
             exit 1
           fi
 
@@ -180,7 +184,7 @@ jobs:
             "${{ needs.prepare.outputs.version_code }}" \
             "${{ needs.prepare.outputs.version }}"
 
-      - name: Build Android Release APK
+      - name: Build Android Release APK & AAB
         working-directory: apps/mobile/android
         env:
           EXPO_PUBLIC_API_URL: ${{ env.PUBLIC_ORIGIN }}/api
@@ -189,7 +193,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          GRADLE_ARGS=(assembleRelease --no-daemon)
+          GRADLE_ARGS=(assembleRelease bundleRelease --no-daemon)
           if [[ "${{ steps.signing.outputs.mode }}" == "release" ]]; then
             GRADLE_ARGS+=(
               "-PtravelaiReleaseStoreFile=$RUNNER_TEMP/travelai-release.keystore"
@@ -200,21 +204,23 @@ jobs:
           fi
           ./gradlew "${GRADLE_ARGS[@]}"
 
-      - name: Package, checksum, and verify APK signature
+      - name: Package, checksum, and verify APK & AAB signatures
         id: package
         run: |
           OUT="$RUNNER_TEMP/release-assets"
           mkdir -p "$OUT"
           APK_NAME="TravelAI-${{ needs.prepare.outputs.tag }}-android.apk"
+          AAB_NAME="TravelAI-${{ needs.prepare.outputs.tag }}-android.aab"
           cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk "$OUT/$APK_NAME"
+          cp apps/mobile/android/app/build/outputs/bundle/release/app-release.aab "$OUT/$AAB_NAME"
 
           APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
           CERT_OUT="$("$APKSIGNER" verify --print-certs "$OUT/$APK_NAME")"
           echo "$CERT_OUT"
           SIGNER_SHA256="$(echo "$CERT_OUT" | awk '/certificate SHA-256 digest:/ {print $NF; exit}')"
 
-          (cd "$OUT" && sha256sum "$APK_NAME" > SHA256SUMS.txt)
-          APK_SHA256="$(awk '{print $1}' "$OUT/SHA256SUMS.txt")"
+          (cd "$OUT" && sha256sum "$APK_NAME" "$AAB_NAME" > SHA256SUMS.txt)
+          APK_SHA256="$(awk -v f="$APK_NAME" '$2==f {print $1}' "$OUT/SHA256SUMS.txt")"
           APK_BYTES="$(stat -c%s "$OUT/$APK_NAME")"
           APK_SIZE_MB="$(( (APK_BYTES + 524288) / 1048576 ))"
 
@@ -334,3 +340,20 @@ jobs:
               --notes-file "$RUNNER_TEMP/release-notes.md" \
               "${FLAGS[@]}"
           fi
+
+  notify-failure:
+    name: Report failure
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [prepare, build-android, publish-release]
+    if: failure()
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Open or update the ci-failure issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NOTIFY_WEBHOOK_URL: ${{ secrets.NOTIFY_WEBHOOK_URL }}
+        run: bash scripts/ci-notify.sh "${{ github.workflow }}" "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" "${{ github.sha }}"

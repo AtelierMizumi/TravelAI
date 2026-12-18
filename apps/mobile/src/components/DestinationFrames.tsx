@@ -27,8 +27,8 @@ import {
   type HeroDishItem,
   type HeroLandmarkItem,
 } from "@/services/hero-sync";
-import { nativeImageSource } from "@/services/native-image";
 import { useTheme } from "@/context/theme";
+import { nativeImageSource } from "@/services/native-image";
 import { TASTE_OF_VIETNAM_REGIONS } from "@/services/vietnam-culture-food";
 
 type NativeSelection =
@@ -45,12 +45,6 @@ export interface DestinationFramesProps extends PropsWithChildren {
 
 function formatVnd(amount: number) {
   return `${Math.round(amount).toLocaleString("vi-VN")}₫`;
-}
-
-// Native images need absolute URLs; unresolvable ones render nothing (see services/native-image).
-function renderNativeImage(raw: string | null | undefined, style: object) {
-  const source = nativeImageSource(raw);
-  return source ? <Image source={source} contentFit="cover" style={style} /> : null;
 }
 
 export function DestinationFrames({
@@ -281,7 +275,7 @@ export function DestinationFrames({
               }}
               style={[styles.polaroid, { backgroundColor: tokens.surface, borderColor: tokens.border }]}
             >
-              {renderNativeImage(lm.img, styles.polaroidImg)}
+              <Image source={nativeImageSource(lm.img)} contentFit="cover" style={styles.polaroidImg} />
               {lm.isSponsored && (
                 <View style={[styles.sponsoredTag, { backgroundColor: tokens.warningSoft, borderColor: tokens.warning }]}>
                   <Text style={[styles.sponsoredTagText, { color: tokens.warning }]}>{lm.sponsoredBadge || "Tài trợ"}</Text>
@@ -312,7 +306,7 @@ export function DestinationFrames({
               }}
               style={[styles.polaroid, { backgroundColor: tokens.surface, borderColor: tokens.border }]}
             >
-              {renderNativeImage(ds.img, styles.polaroidImg)}
+              <Image source={nativeImageSource(ds.img)} contentFit="cover" style={styles.polaroidImg} />
               <Text numberOfLines={1} style={[styles.polaroidCap, { color: tokens.ink }]}>
                 {ds.name}
               </Text>
@@ -346,7 +340,13 @@ export function DestinationFrames({
                   <Text style={[styles.closeBtnText, { color: tokens.ink }]}>×</Text>
                 </Pressable>
               </View>
-              {renderNativeImage(selected.item.img, styles.modalPhoto)}
+              {!!selected.item.img && (
+                <Image
+                  source={nativeImageSource(selected.item.img)}
+                  contentFit="cover"
+                  style={styles.modalPhoto}
+                />
+              )}
               <Text style={[styles.modalTitle, { color: tokens.ink }]}>{selected.item.name}</Text>
               <Text style={[styles.modalShort, { color: tokens.accent }]}>{selected.item.short}</Text>
               <Text style={[styles.modalDesc, { color: tokens.ink }]}>{selected.item.desc}</Text>

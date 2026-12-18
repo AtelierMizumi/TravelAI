@@ -22,7 +22,7 @@ export const DEFAULT_HOME_SLIDES: Banner3DSlide[] = [
     subtitle: "Đặt tour trực tiếp từ shop lữ hành xác thực, thanh toán VNPay Sandbox an toàn & minh bạch.",
     imageUrl: "/images/journey/02-ba-na-clouds.jpg",
     ctaLabel: "Đặt tour ngay",
-    targetUrl: "/marketplace/checkout",
+    targetUrl: "/booking/tours",
     accent: "#B55028",
   },
   {
@@ -41,8 +41,8 @@ export const DEFAULT_HOME_SLIDES: Banner3DSlide[] = [
     title: "Hành trình không quảng cáo — Đặc quyền trọn năm",
     subtitle: "Ẩn toàn bộ banner quảng cáo, kích hoạt tự động sau xác nhận IPN từ máy chủ.",
     imageUrl: "/images/immersive/destinations/hoi-an-hero-desktop.webp",
-    ctaLabel: "Xem gói Premium",
-    targetUrl: "/marketplace/premium",
+    ctaLabel: "Xem gói Hội viên",
+    targetUrl: "/subscriptions",
     accent: "#D97706",
   },
 ];

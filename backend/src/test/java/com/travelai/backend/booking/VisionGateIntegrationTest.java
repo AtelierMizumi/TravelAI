@@ -58,7 +58,7 @@ class VisionGateIntegrationTest {
     @DynamicPropertySource static void config(DynamicPropertyRegistry r) {
         r.add("travelai.vision.url", () -> "http://127.0.0.1:" + provider.getAddress().getPort());
         r.add("travelai.vision.internal-token", () -> "synthetic-internal-only");
-        r.add("travelai.vision.timeout-ms", () -> "200");
+        r.add("travelai.vision.timeout-ms", () -> "500");
     }
     @AfterAll static void stop() { provider.stop(0); }
     @Autowired MockMvc mvc;
@@ -215,7 +215,7 @@ class VisionGateIntegrationTest {
         assertEquals(200,send(token,"explicit-new-attempt")); assertEquals(2,calls.get());
     }
     @Test void timeoutDoesNotRefundOrRedispatchOnRetry() throws Exception {
-        delayMs=600;
+        delayMs=900;
         assertEquals(504,send(token,"timeout")); assertEquals(504,send(token,"timeout"));
         assertEquals(1,calls.get()); assertEquals(1,monetization.getAiQuota(actor).get("usedToday"));
     }

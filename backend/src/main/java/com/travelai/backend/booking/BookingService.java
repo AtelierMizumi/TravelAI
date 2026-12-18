@@ -208,7 +208,7 @@ public class BookingService {
         List<Resource> resources=new ArrayList<>(); Map<String,List<Long>> prices=new TreeMap<>();
         Instant start,end; long amount=0;
         if(o.kind().equals("TOUR")) {
-            Departure d=o.departures().stream().filter(x->x.start().equals(input.departure())).findFirst().orElseThrow(()->bad("Unknown departure"));
+            Departure d=o.departures().stream().filter(x->x.start().equals(input.departure())).findFirst().orElseThrow(()->bad("Vui lòng chọn lượt khởi hành hợp lệ."));
             start=d.start(); end=d.end()==null ? start : d.end();
             if(d.seats()!=null&&!d.seats().isEmpty()) {
                 require(input.seats()!=null&&input.seats().size()==input.guests()&&new HashSet<>(input.seats()).size()==input.guests(),"Choose one distinct seat per traveler");

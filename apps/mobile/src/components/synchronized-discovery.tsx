@@ -1,6 +1,5 @@
 import { HydrationSafeIonicon as Ionicons } from "@/components/hydration-safe-icon";
 import { Image } from "expo-image";
-import { nativeImageSource } from "@/services/native-image";
 import { Link, router, type Href } from "expo-router";
 import { useRef, useState } from "react";
 import {
@@ -14,6 +13,7 @@ import {
 } from "react-native";
 import { MapsLink } from "@/components/maps-link";
 import { RadialWipeStage } from "@/components/radial-wipe-stage";
+import { nativeImageSource } from "@/services/native-image";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { computeRadialWipeOrigin } from "@/services/hoa-banner-motion";
 import type { Place } from "@/services/types";
@@ -192,7 +192,7 @@ export function SynchronizedDiscoverySection({
             <View style={[styles.dossierTop, phone && styles.dossierTopPhone]}>
               <View style={[styles.dossierThumb, phone && styles.dossierThumbPhone]}>
                 <Image
-                  source={nativeImageSource(world.heroMobileUrl) ?? { uri: "" }}
+                  source={nativeImageSource(world.heroMobileUrl)}
                   contentFit="cover"
                   transition={220}
                   style={StyleSheet.absoluteFill}
@@ -260,7 +260,7 @@ export function SynchronizedDiscoverySection({
               <View ref={dishStageRef} style={styles.mediaFrame43}>
                 <RadialWipeStage
                   activeKey={activeDish.id}
-                  source={nativeImageSource(activeDish.imageUrl) ?? { uri: "" }}
+                  source={nativeImageSource(activeDish.imageUrl) ?? ""}
                   accentColor={world.accentColor}
                   originPct={dishWipeOrigin}
                   style={StyleSheet.absoluteFill}
@@ -353,7 +353,7 @@ export function SynchronizedDiscoverySection({
                       >
                         <View style={styles.optionThumb}>
                           <Image
-                            source={nativeImageSource(dish.imageUrl) ?? { uri: "" }}
+                            source={nativeImageSource(dish.imageUrl)}
                             contentFit="cover"
                             style={StyleSheet.absoluteFill}
                           />
@@ -404,7 +404,7 @@ export function SynchronizedDiscoverySection({
               <View ref={cultureStageRef} style={styles.mediaFrame43}>
                 <RadialWipeStage
                   activeKey={activeCulture.id}
-                  source={nativeImageSource(activeCulture.imageUrl) ?? { uri: "" }}
+                  source={nativeImageSource(activeCulture.imageUrl) ?? ""}
                   accentColor={world.accentColor}
                   originPct={cultureWipeOrigin}
                   style={StyleSheet.absoluteFill}
@@ -488,7 +488,7 @@ export function SynchronizedDiscoverySection({
                       >
                         <View style={styles.optionThumb}>
                           <Image
-                            source={nativeImageSource(item.imageUrl) ?? { uri: "" }}
+                            source={nativeImageSource(item.imageUrl)}
                             contentFit="cover"
                             style={StyleSheet.absoluteFill}
                           />

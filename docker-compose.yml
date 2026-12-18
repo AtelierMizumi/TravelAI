@@ -10,6 +10,12 @@ services:
   postgres-v2:
     image: postgres:16-alpine
     restart: unless-stopped
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     environment:
       POSTGRES_DB: travel_ai
       POSTGRES_USER: travelai_user
@@ -31,6 +37,12 @@ services:
       context: .
       dockerfile: ai-service/Dockerfile
     restart: unless-stopped
+    mem_limit: 1024m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     # Run as the host user (non-root) so 0600 secret files mounted read-only stay readable.
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     environment:
@@ -54,6 +66,12 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     restart: unless-stopped
+    mem_limit: 1024m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     # Run as the host user (non-root) so 0600 secret files mounted read-only stay readable.
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     depends_on:

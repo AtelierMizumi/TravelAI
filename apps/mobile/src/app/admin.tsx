@@ -13,6 +13,7 @@ import { Card, ErrorText, Screen, ui } from "@/components/ui";
 import { useAuth } from "@/context/auth";
 import { useTheme } from "@/context/theme";
 import { useResource } from "@/hooks/use-resource";
+import { MARKETPLACE_ENABLED } from "@/services/feature-flags";
 import { router } from "expo-router";
 import { useState, type ComponentProps } from "react";
 import {
@@ -42,7 +43,9 @@ const sections: { key: string; label: string; icon: Icon }[] = [
   },
   { key: "calendar", label: "Lịch lễ", icon: "today-outline" },
   { key: "bank", label: "Ngân hàng SIMULATED", icon: "card-outline" },
-  { key: "marketplace", label: "Marketplace PoC", icon: "storefront-outline" },
+  ...(MARKETPLACE_ENABLED
+    ? [{ key: "marketplace", label: "Marketplace PoC", icon: "storefront-outline" as Icon }]
+    : []),
   { key: "monetization", label: "Gói & Quảng cáo", icon: "ribbon-outline" },
   { key: "settings", label: "Cài đặt", icon: "settings-outline" },
 ];
