@@ -1,12 +1,16 @@
 package com.travelai.backend.security;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.*;
+import java.time.format.DateTimeParseException;
 import java.util.Map;
 
 @RestControllerAdvice
 public class ApiErrors {
+    private static final Logger log = LoggerFactory.getLogger(ApiErrors.class);
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<?> status(ResponseStatusException ex) {
         return problem(ex.getStatusCode(), ex.getReason()==null?"Request rejected":ex.getReason());
@@ -34,5 +38,14 @@ public class ApiErrors {
     @ExceptionHandler({IllegalArgumentException.class,ArithmeticException.class})
     public ResponseEntity<?> invalid(RuntimeException ex) {
         return problem(HttpStatus.BAD_REQUEST, ex instanceof ArithmeticException?"Amount or duration exceeds supported arithmetic":ex.getMessage());
+    }
+    @ExceptionHandler(DateTimeParseException.class)
+    public ResponseEntity<?> invalidDate(DateTimeParseException ex) {
+        return problem(HttpStatus.BAD_REQUEST, "Định dạng ngày không hợp lệ (YYYY-MM-DD).");
+    }
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<?> unexpected(Exception ex) {
+        log.error("Unhandled backend error ({})", ex.getClass().getSimpleName(), ex);
+        return problem(HttpStatus.INTERNAL_SERVER_ERROR, "Hệ thống gặp sự cố tạm thời. Vui lòng thử lại sau.");
     }
 }
