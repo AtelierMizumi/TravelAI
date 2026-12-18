@@ -6,6 +6,7 @@ import { useAuth } from "@/context/auth";
 import { useTheme } from "@/context/theme";
 import { useResource } from "@/hooks/use-resource";
 import { api } from "@/services/api";
+import { MARKETPLACE_ENABLED } from "@/services/feature-flags";
 import { landmarkImage } from "@/services/landmark-media";
 import {
   formatAdLabel,
@@ -18,20 +19,22 @@ export function AdBanner({ placement }: { placement: "HOME_TOP" | "TOUR_LIST" })
   const { user } = useAuth();
   const { tokens } = useTheme();
   const resource = useResource<AdPlacementResponse>(
-    `/marketplace/ads?placement=${placement}`,
+    MARKETPLACE_ENABLED ? `/marketplace/ads?placement=${placement}` : null,
     0,
     true,
   );
   const trackedRef = useRef<Set<number>>(new Set());
 
   useEffect(() => {
+    if (!MARKETPLACE_ENABLED) return;
     resource.reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
-  const banner: AdBannerView | undefined = shouldRenderAdPlacement(resource.data)
-    ? resource.data!.banners[0]
-    : undefined;
+  const banner: AdBannerView | undefined =
+    MARKETPLACE_ENABLED && shouldRenderAdPlacement(resource.data)
+      ? resource.data!.banners[0]
+      : undefined;
 
   useEffect(() => {
     if (!banner || trackedRef.current.has(banner.id)) return;

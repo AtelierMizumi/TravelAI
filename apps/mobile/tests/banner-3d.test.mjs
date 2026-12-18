@@ -64,3 +64,13 @@ test("home 3D carousel includes sponsored ad slides for Free users and hides the
   assert.equal(premiumSlides.length, DEFAULT_HOME_SLIDES.length);
   assert.equal(premiumSlides.some((s) => s.isAd), false);
 });
+
+test("default home slides never link to unimplemented /marketplace routes", () => {
+  for (const slide of DEFAULT_HOME_SLIDES) {
+    assert.equal(
+      slide.targetUrl.startsWith("/marketplace/"),
+      false,
+      `Slide ${slide.id} points to unimplemented route ${slide.targetUrl}`,
+    );
+  }
+});

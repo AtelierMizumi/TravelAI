@@ -27,6 +27,7 @@ import { useAuth } from "@/context/auth";
 import { RadialWipeStage } from "@/components/radial-wipe-stage";
 import { useResource } from "@/hooks/use-resource";
 import { api } from "@/services/api";
+import { MARKETPLACE_ENABLED } from "@/services/feature-flags";
 import {
   buildHomeBannerSlides,
   compute3DTilt,
@@ -43,8 +44,13 @@ export function Banner3DCarousel() {
   const compact = width < 780;
   const reducedMotion = useReducedMotion();
 
-  const ads = useResource<AdPlacementResponse>("/marketplace/ads?placement=HOME_TOP", 0, true);
+  const ads = useResource<AdPlacementResponse>(
+    MARKETPLACE_ENABLED ? "/marketplace/ads?placement=HOME_TOP" : null,
+    0,
+    true,
+  );
   useEffect(() => {
+    if (!MARKETPLACE_ENABLED) return;
     ads.reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
