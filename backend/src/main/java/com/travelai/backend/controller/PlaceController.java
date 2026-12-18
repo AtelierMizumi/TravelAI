@@ -1,6 +1,7 @@
 package com.travelai.backend.controller;
 
 import com.travelai.backend.entity.Place;
+import com.travelai.backend.catalog.CatalogDeleteGuard;
 import com.travelai.backend.catalog.LandmarkCatalog;
 import com.travelai.backend.repository.PlaceRepository;
 import org.springframework.http.HttpStatus;
@@ -24,10 +25,12 @@ public class PlaceController {
 
     private final PlaceRepository repo;
     private final LandmarkCatalog catalog;
+    private final CatalogDeleteGuard deleteGuard;
 
-    public PlaceController(PlaceRepository repo, LandmarkCatalog catalog) {
+    public PlaceController(PlaceRepository repo, LandmarkCatalog catalog, CatalogDeleteGuard deleteGuard) {
         this.repo = repo;
         this.catalog = catalog;
+        this.deleteGuard = deleteGuard;
     }
 
     @GetMapping
@@ -119,9 +122,14 @@ public class PlaceController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable Long id) {
-        if (!repo.existsById(id)) return ResponseEntity.notFound().build();
+    public ResponseEntity<?> delete(@PathVariable Long id) {
+        Place place = repo.findById(id).orElse(null);
+        if (place == null) return ResponseEntity.notFound().build();
+        if (deleteGuard.inUse(place)) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("message", CatalogDeleteGuard.PLACE_MESSAGE));
+        }
         repo.deleteById(id);
-        return ResponseEntity.ok().build();
+        return ResponseEntity.ok(Map.of("message", "Place deleted successfully"));
     }
 }
