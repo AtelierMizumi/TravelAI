@@ -320,8 +320,14 @@ jobs:
           TAG="${{ needs.prepare.outputs.tag }}"
           TARGET_SHA="${{ needs.prepare.outputs.target_sha }}"
           APK_FILE="$RUNNER_TEMP/release-assets/${{ needs.build-android.outputs.apk_name }}"
+          AAB_FILE="$RUNNER_TEMP/release-assets/TravelAI-${TAG}-android.aab"
           SUM_FILE="$RUNNER_TEMP/release-assets/SHA256SUMS.txt"
           TITLE="TravelAI ${TAG} — Android Release APK"
+
+          UPLOAD_FILES=("$APK_FILE" "$SUM_FILE")
+          if [[ -f "$AAB_FILE" ]]; then
+            UPLOAD_FILES+=("$AAB_FILE")
+          fi
 
           FLAGS=()
           if [[ "${{ needs.prepare.outputs.prerelease }}" == "true" || "${{ needs.build-android.outputs.signing_mode }}" == "debug" ]]; then
@@ -331,10 +337,10 @@ jobs:
           fi
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK_FILE" "$SUM_FILE" --clobber
+            gh release upload "$TAG" "${UPLOAD_FILES[@]}" --clobber
             gh release edit "$TAG" --target "$TARGET_SHA" --title "$TITLE" --notes-file "$RUNNER_TEMP/release-notes.md" "${FLAGS[@]}"
           else
-            gh release create "$TAG" "$APK_FILE" "$SUM_FILE" \
+            gh release create "$TAG" "${UPLOAD_FILES[@]}" \
               --target "$TARGET_SHA" \
               --title "$TITLE" \
               --notes-file "$RUNNER_TEMP/release-notes.md" \
