@@ -184,7 +184,7 @@ jobs:
             "${{ needs.prepare.outputs.version_code }}" \
             "${{ needs.prepare.outputs.version }}"
 
-      - name: Build Android Release APK
+      - name: Build Android Release APK & AAB
         working-directory: apps/mobile/android
         env:
           EXPO_PUBLIC_API_URL: ${{ env.PUBLIC_ORIGIN }}/api
@@ -193,7 +193,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          GRADLE_ARGS=(assembleRelease --no-daemon)
+          GRADLE_ARGS=(assembleRelease bundleRelease --no-daemon)
           if [[ "${{ steps.signing.outputs.mode }}" == "release" ]]; then
             GRADLE_ARGS+=(
               "-PtravelaiReleaseStoreFile=$RUNNER_TEMP/travelai-release.keystore"
@@ -204,21 +204,23 @@ jobs:
           fi
           ./gradlew "${GRADLE_ARGS[@]}"
 
-      - name: Package, checksum, and verify APK signature
+      - name: Package, checksum, and verify APK & AAB signatures
         id: package
         run: |
           OUT="$RUNNER_TEMP/release-assets"
           mkdir -p "$OUT"
           APK_NAME="TravelAI-${{ needs.prepare.outputs.tag }}-android.apk"
+          AAB_NAME="TravelAI-${{ needs.prepare.outputs.tag }}-android.aab"
           cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk "$OUT/$APK_NAME"
+          cp apps/mobile/android/app/build/outputs/bundle/release/app-release.aab "$OUT/$AAB_NAME"
 
           APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
           CERT_OUT="$("$APKSIGNER" verify --print-certs "$OUT/$APK_NAME")"
           echo "$CERT_OUT"
           SIGNER_SHA256="$(echo "$CERT_OUT" | awk '/certificate SHA-256 digest:/ {print $NF; exit}')"
 
-          (cd "$OUT" && sha256sum "$APK_NAME" > SHA256SUMS.txt)
-          APK_SHA256="$(awk '{print $1}' "$OUT/SHA256SUMS.txt")"
+          (cd "$OUT" && sha256sum "$APK_NAME" "$AAB_NAME" > SHA256SUMS.txt)
+          APK_SHA256="$(awk -v f="$APK_NAME" '$2==f {print $1}' "$OUT/SHA256SUMS.txt")"
           APK_BYTES="$(stat -c%s "$OUT/$APK_NAME")"
           APK_SIZE_MB="$(( (APK_BYTES + 524288) / 1048576 ))"
 

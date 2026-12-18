@@ -114,10 +114,11 @@ Workflow: `.github/workflows/release.yml`. It turns Conventional Commits on `mai
 | Trigger | `CI` finishes green on `main`, only when the repository variable `AUTO_RELEASE` is `true`. Manual runs (Actions -> Release -> Run workflow) always work and default to a dry run. |
 | Decide | `scripts/next-release-bump.sh <last vX.Y.Z tag>`: `type!:` or a `BREAKING CHANGE:` footer is `major`, `feat` is `minor`, `fix`/`perf`/`revert` is `patch`; `docs`, `ci`, `chore`, `test`, `refactor` alone do not release. A commit that is already tagged is skipped. |
 | Publish | The release is created at the CI-tested commit with generated notes; the tag is created with it. |
-| Build | `Release Android APK` and `Release Desktop` are started from the tag and attach the APK, the Linux and Windows files and their SHA-256 files. |
+| Build | `Release Android APK` (`.apk` + `.aab`), `Release Desktop` (Linux `.AppImage` + Windows `.exe`), and `Release Web & Multi-Arch Docker` (`-web.tar.gz` + `linux/amd64,linux/arm64` GHCR images) are started from the tag and attach their artifacts and SHA-256 checksums. |
 
 Before relying on it:
 
+- Run `bash scripts/setup-release-secrets.sh` once to generate/upload the four `ANDROID_KEYSTORE_*` secrets via `gh secret set` (keep the `.keystore` file outside the repo).
 - Opt in once with `gh variable set AUTO_RELEASE --body true`. The first automatic run after that releases everything since `v2.1.0` (a `minor` bump, `v2.2.0`).
 - Without the `ANDROID_KEYSTORE_*` secrets the APK is debug signed, so the release is created as a pre-release. Add the four secrets (see above) to get a stable release.
 - A failure in the workflow opens or updates the `ci-failure` issue like the other workflows.

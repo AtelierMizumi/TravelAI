@@ -135,8 +135,8 @@ jobs:
           {
             echo
             echo "---"
-            echo "Binaries (Android APK, Linux and Windows desktop) and their SHA-256 files are attached by the"
-            echo "\`Release Android APK\` and \`Release Desktop\` runs started for this tag; they can take a while."
+            echo "Binaries (Android APK/AAB, Web SPA bundle, Linux/Windows desktop, and Multi-Arch GHCR Docker images)"
+            echo "and their SHA-256 files are attached by the platform release workflows started for this tag."
           } >> notes.md
 
           gh release create "$TAG" --target "$SHA" --title "TravelAI ${TAG}" --notes-file notes.md "${FLAGS[@]}"
@@ -149,6 +149,8 @@ jobs:
           gh workflow run release-android.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" \
             -f bump=custom -f "custom_version=${VERSION}" -f "prerelease=${DEBUG}" -f "allow_debug_signing=${DEBUG}"
           gh workflow run release-desktop.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" \
+            -f "tag=${TAG}" -f draft=false
+          gh workflow run release-web-docker.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" \
             -f "tag=${TAG}" -f draft=false
 
   notify-failure:

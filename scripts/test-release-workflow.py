@@ -11,6 +11,7 @@ RELEASE_WF = ROOT / ".github" / "workflows" / "release-android.yml"
 DESKTOP_WF = ROOT / ".github" / "workflows" / "release-desktop.yml"
 CI_WF = ROOT / ".github" / "workflows" / "ci.yml"
 AUTO_WF = ROOT / ".github" / "workflows" / "release.yml"
+WEB_DOCKER_WF = ROOT / ".github" / "workflows" / "release-web-docker.yml"
 
 
 def load_yaml(path: Path) -> dict:
@@ -186,7 +187,8 @@ class AutoReleaseContractTest(unittest.TestCase):
         self.assertIn('--target "$SHA"', run)
         self.assertIn("gh workflow run release-android.yml", run)
         self.assertIn("gh workflow run release-desktop.yml", run)
-        self.assertEqual(run.count('--ref "$TAG"'), 2)
+        self.assertIn("gh workflow run release-web-docker.yml", run)
+        self.assertEqual(run.count('--ref "$TAG"'), 3)
 
     def test_debug_signed_apk_is_never_a_stable_release(self) -> None:
         run = self._run("release")
@@ -206,6 +208,43 @@ class AutoReleaseContractTest(unittest.TestCase):
         guard = next(s for s in steps if str(s.get("name", "")).startswith("Guard against duplicate tag"))
         self.assertIn("different commit", guard["run"])
         self.assertIn("rev-parse HEAD", guard["run"])
+
+    def test_android_builds_both_apk_and_aab(self) -> None:
+        steps = load_yaml(RELEASE_WF)["jobs"]["build-android"]["steps"]
+        build_step = next(s for s in steps if "Build Android" in str(s.get("name", "")))
+        self.assertIn("assembleRelease", build_step["run"])
+        self.assertIn("bundleRelease", build_step["run"])
+        pkg_step = next(s for s in steps if str(s.get("name", "")).startswith("Package, checksum"))
+        self.assertIn(".aab", pkg_step["run"])
+
+
+class WebAndMultiArchDockerReleaseContractTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.wf = load_yaml(WEB_DOCKER_WF)
+
+    def test_triggers_and_failure_notification(self) -> None:
+        on = self.wf["on"]
+        self.assertEqual(on["push"]["tags"], ["v*"])
+        self.assertIn("workflow_dispatch", on)
+        self.assertIn("notify-failure", self.wf["jobs"])
+
+    def test_web_bundle_tarball_and_multi_arch_docker(self) -> None:
+        jobs = self.wf["jobs"]
+        web_run = " ".join(str(s.get("run", "")) for s in jobs["build-web"]["steps"])
+        self.assertIn("expo export", web_run)
+        self.assertIn("-web.tar.gz", web_run)
+
+        docker_steps = jobs["publish-docker"]["steps"]
+        uses_list = [str(s.get("uses", "")) for s in docker_steps]
+        self.assertTrue(any(u.startswith("docker/setup-qemu-action") for u in uses_list))
+        self.assertTrue(any(u.startswith("docker/setup-buildx-action") for u in uses_list))
+        platforms = [str(s.get("with", {}).get("platforms", "")) for s in docker_steps if "platforms" in s.get("with", {})]
+        self.assertTrue(platforms and all("linux/amd64" in p and "linux/arm64" in p for p in platforms))
+
+    def test_publish_merges_web_checksums(self) -> None:
+        publish_run = " ".join(str(s.get("run", "")) for s in self.wf["jobs"]["publish"]["steps"])
+        self.assertIn("scripts/merge-checksums.sh", publish_run)
+        self.assertIn("SHA256SUMS-web.txt", publish_run)
 
 
 if __name__ == "__main__":
