@@ -128,4 +128,28 @@ class PostAccessPolicyIntegrationTest {
         mvc.perform(get("/api/posts/admin/all").header("Authorization", bearer(outsider)))
                 .andExpect(status().isForbidden());
     }
+
+    @Test void shareAndDeleteSharedPostUpdateShareCountTransactionally() throws Exception {
+        long approvedId = createPost(owner);
+        approve(approvedId);
+
+        String shareResponse = mvc.perform(post("/api/posts/" + approvedId + "/share")
+                        .header("Authorization", bearer(outsider))
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("caption", "Shared post"))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long sharedPostId = json.readTree(shareResponse).get("id").asLong();
+
+        mvc.perform(get("/api/posts").header("Authorization", bearer(outsider)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id==%d)].shareCount", approvedId).value(1));
+
+        mvc.perform(delete("/api/posts/" + sharedPostId).header("Authorization", bearer(outsider)))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/posts").header("Authorization", bearer(outsider)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id==%d)].shareCount", approvedId).value(0));
+    }
 }
