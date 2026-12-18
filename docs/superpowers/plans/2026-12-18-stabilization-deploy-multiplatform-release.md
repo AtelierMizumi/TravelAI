@@ -1,6 +1,6 @@
 # TravelAI Stabilization, Deploy Optimization & Multi-Platform CI/CD Release Plan
 
-> **For agentic workers:** Executing in AFK + `/goal` mode on worktree `/home/thuanc177/Projects/School/TravelAI-afk` (branch `afk/2026-12-18` off `origin/main` `110bcb7`).
+> **For agentic workers:** Executing in AFK + `/goal` mode on worktree `<afk-worktree>` (branch `afk/2026-12-18` off `origin/main` `110bcb7`).
 
 **Goal:** Stabilize TravelAI for the specialized project defense by auditing and fixing functional and obvious UI/UX bugs across the rushed UI merge (`d95fc88`) and backend/AI services via TDD, hardening PC-as-VPS deployment, and integrating + upgrading the automated multi-platform SemVer CI/CD release pipeline (Android APK/AAB, Web, Multi-Arch Docker, Electron Desktop Windows/Linux).
 
@@ -10,7 +10,7 @@
 
 ## Global Constraints
 
-- **Stay reversible:** Never touch or reset the user's dirty root checkout; work only in `/home/thuanc177/Projects/School/TravelAI-afk` on `afk/2026-12-18`. Do not `git push`, merge to `main`, or mutate prod DB/containers.
+- **Stay reversible:** Never touch or reset the user's dirty root checkout; work only in `<afk-worktree>` on `afk/2026-12-18`. Do not `git push`, merge to `main`, or mutate prod DB/containers.
 - **Source hygiene & quarantine (TAGF-v2.0):** Never `git add` or commit binaries (`*.zip`, `*.pdf`, `*.docx`, `*.xlsx`, `*.pptx`, `*.csv`, `*.mp4`), `local_references/`, `.env`, or secrets.
 - **Git identity:** Commit under real identity (`Minh Thuận Trần <thuanc177@gmail.com>`), no `Co-Authored-By` trailers, Conventional Commits `<type>(<scope>): <summary> (#<issue>)`.
 - **Strict TDD (RED → GREEN → REFACTOR):** Every bug fix starts with a failing test, minimal fix, and full suite pass without deleting/skipping/relaxing assertions.
