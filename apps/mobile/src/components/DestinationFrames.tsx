@@ -28,6 +28,7 @@ import {
   type HeroLandmarkItem,
 } from "@/services/hero-sync";
 import { useTheme } from "@/context/theme";
+import { nativeImageSource } from "@/services/native-image";
 import { TASTE_OF_VIETNAM_REGIONS } from "@/services/vietnam-culture-food";
 
 type NativeSelection =
@@ -274,7 +275,7 @@ export function DestinationFrames({
               }}
               style={[styles.polaroid, { backgroundColor: tokens.surface, borderColor: tokens.border }]}
             >
-              <Image source={{ uri: lm.img }} contentFit="cover" style={styles.polaroidImg} />
+              <Image source={nativeImageSource(lm.img)} contentFit="cover" style={styles.polaroidImg} />
               {lm.isSponsored && (
                 <View style={[styles.sponsoredTag, { backgroundColor: tokens.warningSoft, borderColor: tokens.warning }]}>
                   <Text style={[styles.sponsoredTagText, { color: tokens.warning }]}>{lm.sponsoredBadge || "Tài trợ"}</Text>
@@ -305,7 +306,7 @@ export function DestinationFrames({
               }}
               style={[styles.polaroid, { backgroundColor: tokens.surface, borderColor: tokens.border }]}
             >
-              <Image source={{ uri: ds.img }} contentFit="cover" style={styles.polaroidImg} />
+              <Image source={nativeImageSource(ds.img)} contentFit="cover" style={styles.polaroidImg} />
               <Text numberOfLines={1} style={[styles.polaroidCap, { color: tokens.ink }]}>
                 {ds.name}
               </Text>
@@ -341,7 +342,7 @@ export function DestinationFrames({
               </View>
               {!!selected.item.img && (
                 <Image
-                  source={{ uri: selected.item.img }}
+                  source={nativeImageSource(selected.item.img)}
                   contentFit="cover"
                   style={styles.modalPhoto}
                 />
