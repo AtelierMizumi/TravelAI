@@ -30,6 +30,7 @@ class CatalogDeleteGuardTest {
     @Autowired HotelRepository hotels;
     @Autowired TourBookingRepository tourBookings;
     @Autowired HotelBookingRepository hotelBookings;
+    @Autowired PlaceRepository places;
     @Autowired JdbcTemplate jdbc;
 
     String adminToken;
@@ -89,5 +90,21 @@ class CatalogDeleteGuardTest {
         mvc.perform(delete("/api/hotels/" + hotel.getId()).header("Authorization", adminToken)).andExpect(status().isOk());
         assertFalse(tours.existsById(tour.getId()));
         assertFalse(hotels.existsById(hotel.getId()));
+    }
+
+    @Test void placeLinkedToActiveTourIsKeptAndUnlinkedPlaceIsDeleted() throws Exception {
+        String uniqueLocation = "Địa điểm kiểm thử " + UUID.randomUUID();
+        Place linked = places.save(Place.builder().name(uniqueLocation).province(uniqueLocation).build());
+        Tour activeTour = tours.save(Tour.builder().name("Active linked tour " + UUID.randomUUID()).location(uniqueLocation).status("active").build());
+
+        mvc.perform(delete("/api/places/" + linked.getId()).header("Authorization", adminToken))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").exists());
+        assertTrue(places.existsById(linked.getId()));
+
+        tours.deleteById(activeTour.getId());
+        mvc.perform(delete("/api/places/" + linked.getId()).header("Authorization", adminToken))
+                .andExpect(status().isOk());
+        assertFalse(places.existsById(linked.getId()));
     }
 }
