@@ -51,7 +51,7 @@ jobs:
           npx expo export -p web --output-dir dist
           mkdir -p "$RUNNER_TEMP/web-release"
           tar -C dist -czf "$RUNNER_TEMP/web-release/TravelAI-${TAG}-web.tar.gz" .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: web-bundle-${{ env.TAG }}
           path: ${{ runner.temp }}/web-release/TravelAI-*-web.tar.gz
