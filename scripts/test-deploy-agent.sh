@@ -25,6 +25,8 @@ case "$*" in
   *" pull"*)        echo "PULL tag=$TRAVELAI_TAG" >> "$DEPLOY_DIR/calls.log"; [ -e "$DEPLOY_DIR/fake.pullfail" ] && exit 1; exit 0 ;;
   *" ps -q"*)       echo fakecontainer ;;
   *"config --images"*) printf 'ghcr.io/ateliermizumi/travelai-backend:x\nghcr.io/ateliermizumi/travelai-ai:x\nghcr.io/ateliermizumi/travelai-web:x\npostgres:16-alpine\n' ;;
+  "images "*)         cat "$DEPLOY_DIR/fake.images" 2>/dev/null || true ;;
+  "rmi "*)            echo "RMI $*" >> "$DEPLOY_DIR/calls.log" ;;
   inspect*)         cat "$DEPLOY_DIR/fake.revision" 2>/dev/null || cat "$DEPLOY_DIR/fake.latest" ;;
   exec*)            echo "-- dump" ;;
   *" up "*)         echo "UP tag=$TRAVELAI_TAG" >> "$DEPLOY_DIR/calls.log"; echo "$TRAVELAI_TAG" > "$DEPLOY_DIR/running.tag" ;;
@@ -122,5 +124,15 @@ d=$(new_env); cat_docker "$d"; mkdir -p "$d/state"; echo sha-aaaaaaaaaaaa > "$d/
 printf '#!/usr/bin/env bash\nexit 1\n' > "$d/bin/smoke"
 run_apply "$d"; rc=$?
 [ $rc -ne 0 ] && ok "apply fails loudly when smoke fails" || bad "apply fails loudly when smoke fails"
+
+# 9. stale sha-* images are pruned on healthy deploy, preserving current and previous tags
+d=$(new_env); mkdir -p "$d/state"; echo "$SHA_A" > "$d/state/current.sha"; echo "sha-aaaaaaaaaaaa" > "$d/state/current.tag"
+echo "$SHA_B" > "$d/fake.latest"
+printf 'ghcr.io/ateliermizumi/travelai-backend:sha-000000000000\nghcr.io/ateliermizumi/travelai-backend:sha-aaaaaaaaaaaa\nghcr.io/ateliermizumi/travelai-backend:sha-bbbbbbbbbbbb\n' > "$d/fake.images"
+run_agent "$d"
+grep -q "RMI rmi ghcr.io/ateliermizumi/travelai-backend:sha-000000000000" "$d/calls.log" \
+  && ! grep -q "sha-aaaaaaaaaaaa" "$d/calls.log" \
+  && ! grep -q "RMI .*sha-bbbbbbbbbbbb" "$d/calls.log" \
+  && ok "deploy prunes stale images while keeping current and previous tags" || bad "deploy prunes stale images while keeping current and previous tags"
 
 exit $fail

@@ -25,4 +25,17 @@ release=$(TRAVELAI_TAG=sha-test docker compose -f docker-compose.yml -f docker-c
   && ok "release overlay renders" || { bad "release overlay renders"; echo "$release" | head -3; }
 echo "$release" | python3 -c 'import sys,json; d=json.load(sys.stdin)["services"]; assert d["caddy"].get("volumes") in (None, []) and all(d[s]["image"].endswith(":sha-test") for s in ("backend-v2","ai-v2","caddy"))' 2>/dev/null \
   && ok "release images pinned to TRAVELAI_TAG, caddy has no bind mounts" || bad "release images pinned to TRAVELAI_TAG, caddy has no bind mounts"
+
+grep -q 'X-Frame-Options SAMEORIGIN' deploy/Caddyfile && ok "caddy sets X-Frame-Options" || bad "caddy sets X-Frame-Options"
+grep -q 'handle /_expo/static/\*' deploy/Caddyfile && grep -q 'immutable' deploy/Caddyfile && ok "caddy caches /_expo/static/* immutably" || bad "caddy caches /_expo/static/* immutably"
+grep -q 'no-cache, must-revalidate' deploy/Caddyfile && ok "caddy prevents stale SPA index.html cache" || bad "caddy prevents stale SPA index.html cache"
+grep -q 'MaxRAMPercentage=75.0' backend/Dockerfile && grep -q 'ExitOnOutOfMemoryError' backend/Dockerfile && ok "backend JVM honors container RAM limits" || bad "backend JVM honors container RAM limits"
+echo "$rendered" | python3 -c '
+import sys, json
+raw = __import__("subprocess").check_output(["docker","compose","-f","docker-compose.yml","-f","docker-compose.edge.yml","config","--format","json"], text=True)
+svcs = json.loads(raw)["services"]
+for s in ("postgres-v2","backend-v2","ai-v2","caddy","cloudflared"):
+    assert svcs[s].get("mem_limit"), f"{s} missing mem_limit"
+    assert svcs[s].get("logging",{}).get("driver") == "json-file", f"{s} missing json-file logging"
+' 2>/dev/null && ok "all prod services enforce mem_limit and json-file log rotation" || bad "all prod services enforce mem_limit and json-file log rotation"
 exit $fail
