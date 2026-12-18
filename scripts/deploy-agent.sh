@@ -84,6 +84,12 @@ log "deploying $tag ($latest)"
 compose "$tag" up -d --no-build --wait "${SERVICES[@]}" >/dev/null 2>&1
 if smoke; then
   echo "$latest" > "$STATE/current.sha"; echo "$tag" > "$STATE/current.tag"
+  while read -r img; do
+    case "$img" in
+      *":$tag"|*":${previous_tag:-__none__}") continue ;;
+      ghcr.io/ateliermizumi/travelai-*:sha-*) "$DOCKER" rmi "$img" >/dev/null 2>&1 || true ;;
+    esac
+  done < <("$DOCKER" images --format '{{.Repository}}:{{.Tag}}' 'ghcr.io/ateliermizumi/travelai-*' 2>/dev/null || true)
   log "DEPLOYED $tag"
   exit 0
 fi
