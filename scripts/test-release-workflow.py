@@ -121,6 +121,36 @@ class FailureNotificationContractTest(unittest.TestCase):
         self.assertIn("scripts/ci-notify.sh", steps)
 
 
+class BrowserTestsContractTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.job = load_yaml(CI_WF)["jobs"]["compose-smoke"]
+        self.steps = self.job["steps"]
+
+    def _index(self, text: str) -> int:
+        found = [i for i, s in enumerate(self.steps) if text in str(s.get("run", ""))]
+        self.assertEqual(len(found), 1, f"expected exactly one step running: {text}")
+        return found[0]
+
+    def test_browser_suite_runs_on_the_seeded_stack_before_tear_down(self) -> None:
+        run = self._index("npx playwright test")
+        self.assertLess(self._index("playwright install"), run)
+        self.assertLess(self._index("SEEDED=1"), run)
+        self.assertLess(run, self._index("down -v"))
+
+    def test_browser_suite_cannot_be_skipped_or_ignored(self) -> None:
+        step = self.steps[self._index("npx playwright test")]
+        self.assertNotIn("if", step)
+        self.assertNotIn("continue-on-error", step)
+        self.assertNotIn("||", step["run"])
+        self.assertIn("compose-smoke", load_yaml(CI_WF)["jobs"]["publish"]["needs"])
+
+    def test_browser_traces_are_kept_when_the_suite_fails(self) -> None:
+        upload = [s for s in self.steps if "upload-artifact" in str(s.get("uses", ""))]
+        self.assertEqual(len(upload), 1)
+        self.assertEqual(upload[0]["if"], "failure()")
+        self.assertIn("test-results", upload[0]["with"]["path"])
+
+
 class DesktopReleaseContractTest(unittest.TestCase):
     def setUp(self) -> None:
         self.wf = load_yaml(DESKTOP_WF)
