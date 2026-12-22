@@ -241,7 +241,7 @@ jobs:
         run: rm -f "$RUNNER_TEMP/travelai-release.keystore"
 
       - name: Upload release artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-release-${{ needs.prepare.outputs.tag }}
           path: ${{ runner.temp }}/release-assets/*
@@ -285,7 +285,7 @@ jobs:
           script: bash scripts/android-smoke.sh "$APK" "$([ "$SIGNING_MODE" = release ] && echo "$RELEASE_SIGNER_SHA256")"
       - name: Keep the screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-smoke-${{ needs.prepare.outputs.tag }}
           path: android-smoke

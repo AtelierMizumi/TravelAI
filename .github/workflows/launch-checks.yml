@@ -104,7 +104,7 @@ jobs:
           script: bash scripts/android-smoke.sh app.apk "$RELEASE_SIGNER_SHA256"
       - name: Keep the screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-smoke
           path: android-smoke

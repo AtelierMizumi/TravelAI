@@ -203,7 +203,7 @@ jobs:
         run: npx playwright test
       - name: Keep browser traces on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: browser-test-results
           path: apps/mobile/test-results
