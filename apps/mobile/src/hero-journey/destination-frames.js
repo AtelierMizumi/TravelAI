@@ -8,7 +8,7 @@
 import { ensureGsapRegistered } from './gsap-runtime.js';
 import { getSiteLenis } from './site-lenis.js';
 import { TRIP } from './data.js';
-import { $, $$, isReducedMotion } from './utils.js';
+import { $, $$, isReducedMotion, escapeHtml } from './utils.js';
 import { applyImageSource, resolveResponsiveAsset } from './images.js';
 import { createFpsMonitor, resolveInitialQualityProfile } from './quality.js';
 import { createPetals } from './petals.js';
@@ -18,14 +18,6 @@ import { createDetail } from './detail.js';
 import { createTour } from './tour.js';
 
 const INTRO_SESSION_KEY = 'travelai_hj_intro_seen_v1';
-
-function escapeHtml(value) {
-  return String(value || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 // Image fallback chain: original URL on first error, then a placeholder. Attached as
 // listeners after markup insertion so no JS is ever built from data (no inline on* handlers).

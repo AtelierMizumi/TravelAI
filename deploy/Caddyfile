@@ -47,6 +47,8 @@
 	handle_path /media/* {
 		root * /srv/media
 		header Cache-Control "public, max-age=86400"
+		# Public photos: the desktop app (app://travelai) draws them on a canvas.
+		header Access-Control-Allow-Origin *
 		file_server
 	}
 

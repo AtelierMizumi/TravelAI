@@ -82,6 +82,12 @@ test("a destination address opens the destination, not the first place in its pr
   assert.equal(findDestinationPlace([{ id: 90, name: "Hồ Xuân Hương", province: "Lâm Đồng" }], "lam-dong", DESTINATION_WORLDS)?.id, 90);
 });
 
+test("two catalogue places with similar names are both shown", () => {
+  const market = { id: 91, name: "Chợ Sa Pa", province: "Lào Cai", landmarkCode: null, imageUrl: "https://example.test/media/91.jpg" };
+  const model = buildSingleDestinationModel({ idOrSlug: "11", place: places[10], allPlaces: [...places, market], worlds: DESTINATION_WORLDS });
+  assert.deepEqual(names(model).slice(0, 2), ["Sa Pa", "Chợ Sa Pa"]);
+});
+
 test("a place page uses that place's photo as its background", () => {
   for (const place of places) assert.equal(page(place.id, place).bg, place.imageUrl, place.name);
   assert.match(page("ha-noi").bg, /ha-noi-hero/);

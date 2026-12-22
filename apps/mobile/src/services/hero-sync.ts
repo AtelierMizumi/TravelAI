@@ -1134,12 +1134,17 @@ export function buildSingleDestinationModel({
 
   // The page's own place first, then the curated landmarks, other catalogue places and culture (at most 4).
   const landmarks: HeroLandmarkItem[] = [];
+  const catalogNames = new Set<string>();
   const addLandmark = (item: HeroLandmarkItem) => {
     if (landmarks.length >= 4) return;
-    if (landmarks.some((l) => l.img === item.img || isSameLandmark(l.name, item.name))) return;
-    landmarks.push(item);
+    // Two catalogue places are never merged by a similar name: "Chợ Sa Pa" is not "Sa Pa".
+    const repeated = landmarks.some(
+      (l) => l.img === item.img || (!(catalogNames.has(l.name) && catalogNames.has(item.name)) && isSameLandmark(l.name, item.name)),
+    );
+    if (!repeated) landmarks.push(item);
   };
-  const addPlace = (p: Place) =>
+  const addPlace = (p: Place) => {
+    catalogNames.add(p.name);
     addLandmark({
       id: slugifyHero(p.landmarkCode || p.name),
       placeId: p.id,
@@ -1156,6 +1161,7 @@ export function buildSingleDestinationModel({
       address: p.province ? `${p.name}, ${p.province}` : p.name,
       mapUrl: `https://maps.google.com/?q=${encodeURIComponent(p.name)}`,
     });
+  };
 
   if (place) addPlace(place);
   for (const lm of matchedPreset?.landmarks || []) {

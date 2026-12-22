@@ -12,3 +12,10 @@ export function toNativeImageUri(raw, webOrigin) {
   if (!value.startsWith('/') || !webOrigin) return null;
   return `${String(webOrigin).replace(/\/+$/, '')}${value}`;
 }
+
+// Wikimedia refuses generic clients (403 for okhttp) and asks every app to name itself:
+// https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy
+export function nativeImageHeaders(uri, webOrigin) {
+  if (!/^https:\/\/[a-z0-9.-]+\.wikimedia\.org\//i.test(uri)) return undefined;
+  return { 'User-Agent': `TravelAI/1.0 (${webOrigin || 'mobile app'})` };
+}

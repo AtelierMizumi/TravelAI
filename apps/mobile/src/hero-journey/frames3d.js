@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { gsap } from './gsap-runtime.js';
 import { resolveResponsiveAsset } from './images.js';
-import { isReducedMotion } from './utils.js';
+import { escapeHtml, isReducedMotion } from './utils.js';
 
 const W = 1.32;
 const H = 1.56;
@@ -199,8 +199,8 @@ function syncA11yButtons(a11yBox, items, side, onPick) {
     .map(
       (it, i) => `
       <button type="button" class="hj-rail-a11y__btn" data-i="${i}" aria-pressed="false"
-        aria-label="${kind}: ${it.name} — ${it.short}">
-        <span>${it.name}</span>
+        aria-label="${kind}: ${escapeHtml(it.name)} — ${escapeHtml(it.short)}">
+        <span>${escapeHtml(it.name)}</span>
       </button>`
     )
     .join('');

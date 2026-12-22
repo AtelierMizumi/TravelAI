@@ -33,6 +33,8 @@ if [ "${SEEDED:-1}" = 1 ]; then
   [ "$(count hotels)" -ge 8 ] && check "demo hotels >= 8" ok ok || check "demo hotels >= 8" ">=8" "$(count hotels)"
   ctype=$(curl -sSI -m 25 "$BASE/media/ho-hoan-kiem.jpg" 2>/dev/null | tr -d '\r' | awk -F': ' 'tolower($1)=="content-type"{print $2}')
   check "GET /media/ho-hoan-kiem.jpg is image/jpeg" "image/jpeg" "$ctype"
+  acao=$(curl -sSI -m 25 -H "Origin: app://travelai" "$BASE/media/ho-hoan-kiem.jpg" 2>/dev/null | tr -d '\r' | awk -F': ' 'tolower($1)=="access-control-allow-origin"{print $2}')
+  check "photos may be drawn by the desktop app" "*" "$acao"
 fi
 
 hdr=$(curl -sSI -m 25 "$BASE/" 2>/dev/null)

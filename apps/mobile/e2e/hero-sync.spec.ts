@@ -366,3 +366,18 @@ test.describe("Synced Hoi An Hero Journey E2E", () => {
     expect(pageErrors).toEqual([]);
   });
 });
+
+test("a place name is shown as text, never run as markup", async ({ page }) => {
+  const place = {
+    id: 9077, name: `Hồ "Thử" <img src=x onerror="window.__ran=1">`, province: "Hà Nội", landmarkCode: null,
+    description: `Mô tả <img src=x onerror="window.__ran=1">`, imageUrl: "/images/landmarks/ho_hoan_kiem.jpg", latitude: null, longitude: null,
+  };
+  const answer = (json: unknown) => ({ json, headers: { "access-control-allow-origin": "*" } });
+  await page.route("**/api/places", (route) => route.fulfill(answer([place])));
+  await page.route("**/api/places/9077", (route) => route.fulfill(answer(place)));
+  await page.goto("/destination/9077");
+  await expect(page.locator(".hj-rail-a11y__btn").first()).toBeAttached();
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => (window as unknown as { __ran?: number }).__ran)).toBeUndefined();
+  expect(await page.locator(".hj-rail-a11y__btn").first().getAttribute("aria-label")).toContain(place.name);
+});
