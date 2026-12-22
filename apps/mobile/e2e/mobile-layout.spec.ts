@@ -42,6 +42,8 @@ for (const [width, height] of [[360, 640], [375, 667], [360, 800], [390, 844], [
     await page.goto('/explore');
     const tabs = page.getByRole('tab');
     await expect(tabs).toHaveCount(5);
+    // System fonts differ between phones: stand in for one about 10% wider than usual.
+    await tabs.evaluateAll(nodes => nodes.forEach(tab => tab.querySelectorAll<HTMLElement>('*').forEach(el => { if (!el.childElementCount && el.textContent!.trim().length > 1) el.style.letterSpacing = '0.8px'; })));
     const clipped = await tabs.evaluateAll(nodes => nodes.flatMap(tab => {
       const label = [...tab.querySelectorAll<HTMLElement>('*')].filter(el => el.childElementCount === 0 && el.textContent?.trim()).pop();
       if (!label) return ['no label'];

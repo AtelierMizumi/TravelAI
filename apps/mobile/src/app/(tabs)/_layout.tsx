@@ -16,7 +16,8 @@ export default function TabsLayout() {
     tabBarActiveTintColor: tokens.accent, tabBarInactiveTintColor: tokens.muted,
     tabBarActiveBackgroundColor: tokens.surfaceAlt,
     tabBarItemStyle: { borderRadius: 14, marginHorizontal: 2, marginVertical: 4 },
-    tabBarLabelStyle: { fontSize: 10, lineHeight: 15, fontWeight: '600' },
+    // Margin and max width take back the item's own padding, so wide system fonts still fit at 360 px.
+    tabBarLabelStyle: { fontSize: 10, lineHeight: 15, fontWeight: '600', marginHorizontal: -5, maxWidth: '115%' },
     tabBarStyle: compact ? { height: 64 + insets.bottom, paddingTop: 2, paddingBottom: insets.bottom, backgroundColor: tokens.surface, borderTopColor: tokens.border, borderTopWidth: 1, elevation: 3, shadowColor: tokens.night, shadowOpacity: 0.08, shadowRadius: 8 } : { display: 'none' },
     sceneStyle: { backgroundColor: 'transparent' },
   }}>
