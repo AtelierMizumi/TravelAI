@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Contract tests for .github/workflows/release-android.yml and CI wiring."""
 
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -66,6 +68,31 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
         packages = str(setup[0].get("with", {}).get("packages", "")).split()
         self.assertTrue(packages, "packages must be set explicitly")
         self.assertNotIn("tools", packages)
+
+    def test_debug_signed_files_never_reach_a_public_stable_release(self) -> None:
+        steps = self.release["jobs"]["publish-release"]["steps"]
+        run_cmd = next(s for s in steps if s.get("name") == "Create or update GitHub Release")["run"]
+        versioned = run_cmd.split("# Versioned release", 1)[1].split("\n", 1)[1]
+        cases = [  # signing mode, release state, upload expected
+            ("debug", '{"isDraft":false,"isPrerelease":false}', False),
+            ("debug", '{"isDraft":true,"isPrerelease":false}', True),
+            ("debug", '{"isDraft":false,"isPrerelease":true}', True),
+            ("release", '{"isDraft":false,"isPrerelease":false}', True),
+        ]
+        for mode, state, uploads in cases:
+            with self.subTest(mode=mode, state=state), tempfile.TemporaryDirectory() as tmp:
+                script = versioned.replace("${{ needs.build-android.outputs.signing_mode }}", mode)
+                stub = f"""gh() {{
+                  echo "$*" >> {tmp}/calls
+                  [ "$1 $2" = "release view" ] || return 0
+                  while [ $# -gt 0 ]; do [ "$1" = "--jq" ] && {{ jq -r "$2" <<<'{state}'; return; }}; shift; done
+                }}
+                TAG=v9.9.9; UPLOAD_FILES=(a.apk)
+                """
+                result = subprocess.run(["bash", "-e", "-o", "pipefail", "-c", stub + script], text=True, capture_output=True)
+                uploaded = "release upload" in (Path(tmp) / "calls").read_text(encoding="utf-8")
+                self.assertEqual(uploaded, uploads, result.stdout + result.stderr)
+                self.assertEqual(result.returncode == 0, uploads)
 
     def test_preview_never_builds_code_from_a_pull_request(self) -> None:
         # The branch filter matches names only: a fork's pull request from a branch called main also passes it,
