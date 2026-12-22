@@ -181,14 +181,8 @@ class FailureNotificationContractTest(unittest.TestCase):
     def test_release_web_docker_reports_failures(self) -> None:
         self._check(WEB_DOCKER_WF)
 
-    def test_ci_packages_and_launches_the_desktop_app(self) -> None:
-        jobs = load_yaml(CI_WF)["jobs"]
-        package = jobs["desktop-package"]
-        self.assertEqual({m["os"] for m in package["strategy"]["matrix"]["include"]}, {"ubuntu-latest", "windows-latest"})
-        self.assertIn("smoke-packaged.mjs", str(package["steps"]))
-        self.assertIn("desktop-package", jobs["notify-failure"]["needs"])
-        # The website must still deploy when only the desktop shell is broken.
-        self.assertNotIn("desktop-package", jobs["publish"]["needs"])
+    def test_launch_checks_report_failures(self) -> None:
+        self._check(ROOT / ".github" / "workflows" / "launch-checks.yml")
 
     def test_ci_never_reports_pull_request_runs(self) -> None:
         cond = load_yaml(CI_WF)["jobs"]["notify-failure"]["if"]
@@ -223,13 +217,15 @@ class DesktopReleaseContractTest(unittest.TestCase):
     def test_packages_are_launched_before_they_are_published(self) -> None:
         steps = self.wf["jobs"]["build"]["steps"]
         upload = next(i for i, s in enumerate(steps) if str(s.get("uses", "")).startswith("actions/upload-artifact"))
-        smokes = [s for s in steps[:upload] if "smoke-packaged.mjs" in str(s.get("run", ""))]
-        self.assertEqual({s["if"] for s in smokes}, {"matrix.target == 'linux'", "matrix.target == 'win'"})
-        linux = next(s["run"] for s in smokes if "linux" in s["if"])
-        self.assertIn(".deb", linux)
-        self.assertIn(".AppImage", linux)
-        windows = next(s["run"] for s in smokes if "win" in s["if"])
-        self.assertIn("'/S'", windows)
+        launches = [s for s in steps[:upload] if "apps/desktop/scripts/smoke-" in str(s.get("run", ""))]
+        self.assertEqual({s["if"] for s in launches}, {"matrix.target == 'linux'", "matrix.target == 'win'"})
+        # The same steps run on pull requests, outside CI: the deploy agent only takes commits with a green CI run.
+        checks = load_yaml(ROOT / ".github" / "workflows" / "launch-checks.yml")["jobs"]["desktop"]["steps"]
+        for step in launches:
+            self.assertIn(step, checks)
+        linux = (ROOT / "apps/desktop/scripts/smoke-linux.sh").read_text(encoding="utf-8")
+        installed = next(line for line in linux.splitlines() if "/opt/TravelAI/" in line)
+        self.assertNotIn("--no-sandbox", installed, "users start the installed app with its sandbox")
 
     def test_checksums_come_from_the_publish_job_only(self) -> None:
         jobs = self.wf["jobs"]

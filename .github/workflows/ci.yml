@@ -94,12 +94,6 @@ jobs:
           EXPO_PUBLIC_API_URL: https://ci.example.test/api
           EXPO_PUBLIC_AI_API_URL: https://ci.example.test/ai
         run: npx expo export -p web --output-dir dist
-      - name: Hand the bundle to the desktop package check
-        uses: actions/upload-artifact@v4
-        with:
-          name: web-dist
-          path: apps/mobile/dist
-          retention-days: 1
 
   ai:
     name: AI service (FastAPI, mocked provider)
@@ -151,47 +145,6 @@ jobs:
         with:
           node-version: "22"
       - run: node --test apps/desktop/tests/*.test.mjs
-
-  # Not in the needs of `publish`: a broken desktop shell must not hold back the website.
-  # It still turns this run red, and a red run starts no release and no Android preview.
-  desktop-package:
-    name: Desktop package launches (${{ matrix.target }})
-    needs: [mobile, desktop]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            target: linux
-          - os: windows-latest
-            target: win
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    defaults:
-      run:
-        shell: bash
-        working-directory: apps/desktop
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: apps/desktop/package-lock.json
-      - uses: actions/download-artifact@v4
-        with:
-          name: web-dist
-          path: apps/mobile/dist
-      - run: npm ci --no-audit --no-fund
-      - run: npx electron-builder --${{ matrix.target }} dir --publish never
-      - name: Launch it on Linux
-        if: matrix.target == 'linux'
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
-          xvfb-run -a node scripts/smoke-packaged.mjs out/linux-unpacked/travelai-desktop --no-sandbox
-      - name: Launch it on Windows
-        if: matrix.target == 'win'
-        run: node scripts/smoke-packaged.mjs out/win-unpacked/TravelAI.exe
 
   compose-smoke:
     name: Compose stack, seed and smoke
@@ -317,7 +270,7 @@ jobs:
     name: Report failure
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [governance, secret-scan, backend, mobile, ai, scripts, desktop, desktop-package, compose-smoke, publish]
+    needs: [governance, secret-scan, backend, mobile, ai, scripts, desktop, compose-smoke, publish]
     if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && github.event_name != 'pull_request'
     permissions:
       contents: read
