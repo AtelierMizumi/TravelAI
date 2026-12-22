@@ -128,6 +128,7 @@ jobs:
       - run: bash scripts/test-ci-notify.sh
       - run: bash scripts/test-check-uptime.sh
       - run: bash scripts/test-merge-checksums.sh
+      - run: bash scripts/test-verify-release-assets.sh
       - run: python3 -I scripts/test-patch-android-release-gradle.py
       - run: python3 -I scripts/test-release-workflow.py
       - run: python3 -I scripts/seed/test_dataset.py
@@ -269,7 +270,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     needs: [governance, secret-scan, backend, mobile, ai, scripts, desktop, compose-smoke, publish]
-    if: failure() && github.event_name != 'pull_request'
+    if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && github.event_name != 'pull_request'
     permissions:
       contents: read
       issues: write

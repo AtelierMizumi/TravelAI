@@ -103,7 +103,7 @@ Optional repository variable: `PUBLIC_ORIGIN` (defaults to `https://travelai.min
   - Choose `bump`: `patch`, `minor`, `major`, or `custom` (with `custom_version`, e.g. `2.2.0`).
   - `scripts/compute-release-version.sh` computes the next SemVer tag and monotonic `versionCode = major * 10000 + minor * 100 + patch`.
   - Runs lint, unit tests, component tests, optional `check:images`, TypeScript check, Expo Android prebuild, Gradle signed release APK build, `apksigner verify`, SHA-256 checksum, and publishes a GitHub Release with `TravelAI-v<version>-android.apk` + `SHA256SUMS.txt`.
-- **Tag push:** pushing any SemVer tag `vX.Y.Z` (or `vX.Y.Z-rc.1`) triggers the same pipeline automatically (strictly requires `ANDROID_KEYSTORE_*` secrets).
+- **Versioned builds never publish by themselves.** Running a platform workflow by hand adds files to the existing release of that tag, or to a new draft; the desktop and web workflows build the tag itself, so it must already exist. Pushing a tag does not start any build: use the `Release` workflow below.
 
 ## Automatic versioned release (`Release` workflow)
 
@@ -113,13 +113,30 @@ Workflow: `.github/workflows/release.yml`. It turns Conventional Commits on `mai
 |---|---|
 | Trigger | `CI` finishes green on `main`, only when the repository variable `AUTO_RELEASE` is `true`. Manual runs (Actions -> Release -> Run workflow) always work and default to a dry run. |
 | Decide | `scripts/next-release-bump.sh <last vX.Y.Z tag>`: `type!:` or a `BREAKING CHANGE:` footer is `major`, `feat` is `minor`, `fix`/`perf`/`revert` is `patch`; `docs`, `ci`, `chore`, `test`, `refactor` alone do not release. A commit that is already tagged is skipped. |
-| Publish | The release is created at the CI-tested commit with generated notes; the tag is created with it. |
-| Build | `Release Android APK` (`.apk` + `.aab`), `Release Desktop` (Linux `.AppImage` + Windows `.exe`), and `Release Web & Multi-Arch Docker` (`-web.tar.gz` + `linux/amd64,linux/arm64` GHCR images) are started from the tag and attach their artifacts and SHA-256 checksums. |
+| Draft | The tag is created at the CI-tested commit, together with a **draft** release and generated notes. Nobody outside the team sees it yet. |
+| Build | Android (`.apk`, `.aab`), desktop (`.AppImage`, `.deb`, `.exe`, `.zip`), and web plus Docker (`-web.tar.gz`, `linux/amd64` and `linux/arm64` images) run in parallel from that tag and attach their files. |
+| Publish | Only when every build succeeded: `scripts/verify-release-assets.sh` checks the ten files, each image is checked for both CPUs, the `latest` image tags move, and the draft goes public. |
+
+Release candidate: run the workflow with `version` set to, for example, `2.3.0-rc.1` and `dry_run` off. It is published as a pre-release and never becomes `latest`. To turn the same commit into the final release, run it again with `version` set to `2.3.0`; `bump=auto` may pick another number.
+
+When a build fails, the release stays a draft:
+
+- **Retry:** open the run and choose *Re-run failed jobs*. It continues with the same tag and draft. Do not use *Re-run all jobs*: planning finds the tag and stops, which strands the draft.
+- **Abandon:** `gh release delete vX.Y.Z --cleanup-tag` removes the draft and its tag. Do this, or finish the retry, before merging a fix: a leftover tag counts as the previous version, so the next notes would skip its changes.
 
 Before relying on it:
 
 - Run `bash scripts/setup-release-secrets.sh` once to generate/upload the four `ANDROID_KEYSTORE_*` secrets via `gh secret set` (keep the `.keystore` file outside the repo).
-- Opt in once with `gh variable set AUTO_RELEASE --body true`. The first automatic run after that releases everything since `v2.1.0` (a `minor` bump, `v2.2.0`).
+- Opt in once with `gh variable set AUTO_RELEASE --body true`. It releases everything since the latest stable tag.
 - Without the `ANDROID_KEYSTORE_*` secrets the APK is debug signed, so the release is created as a pre-release. Add the four secrets (see above) to get a stable release.
 - A failure in the workflow opens or updates the `ci-failure` issue like the other workflows.
 - Add the CI jobs as required status checks of the `main` ruleset so a red build cannot be merged (the ruleset currently requires only a pull request, linear history and no deletion).
+
+## Uptime alerts
+
+`.github/workflows/uptime.yml` probes the site every 30 minutes. Cloudflare Bot Fight Mode challenges GitHub runners (HTTP 403 with `cf-mitigated: challenge`), so the probe then reads the tunnel status from the Cloudflare API. Setup, once:
+
+- Create a Cloudflare API token with only **Account > Cloudflare Tunnel > Read** and save it as the repository secret `CF_TUNNEL_READ_TOKEN`.
+- Set the repository variables `CF_ACCOUNT_ID` and `CF_TUNNEL_ID`.
+
+Without them a challenged probe is reported as a warning, not as an outage. A connected tunnel shows that the PC is on; it does not show that the app works. One issue opens per outage and closes on recovery.

@@ -1,29 +1,30 @@
 name: Release Desktop
 
 on:
-  push:
-    tags: ["v*"]
+  # Called by release.yml, which owns the tag and the draft. A called workflow sees the caller's event and ref,
+  # so everything below looks at inputs.release_tag first.
+  workflow_call:
+    inputs:
+      release_tag:
+        description: "Existing tag to build; its draft release already exists"
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag name for the release, e.g. v2.2.0 (created as a release if it does not exist)"
+        description: "Existing tag to build, e.g. v2.2.0. Files are added to its release, or to a new draft"
         required: true
         type: string
-      draft:
-        description: "Create the release as a draft when it does not exist yet"
-        required: false
-        type: boolean
-        default: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-desktop-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  group: release-desktop-${{ inputs.release_tag || inputs.tag }}
   cancel-in-progress: false
 
 env:
-  TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  TAG: ${{ inputs.release_tag || inputs.tag }}
   PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN || 'https://travelai.minhthuan.dev' }}
 
 jobs:
@@ -44,6 +45,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ format('refs/tags/{0}', inputs.release_tag || inputs.tag) }}
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -92,6 +95,8 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ format('refs/tags/{0}', inputs.release_tag || inputs.tag) }}
       - uses: actions/download-artifact@v4
         with:
           pattern: desktop-*
@@ -99,12 +104,11 @@ jobs:
           path: assets
       - name: Checksums for the desktop files
         run: bash scripts/merge-checksums.sh assets SHA256SUMS-desktop.txt
-      - name: Create the release if the Android workflow has not, then upload
+      - name: Upload to the release, or to a new draft
         run: |
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            DRAFT_FLAG=()
-            if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.draft }}" == "true" ]]; then DRAFT_FLAG=(--draft); fi
-            gh release create "$TAG" --title "TravelAI $TAG" --notes "Desktop builds (Linux AppImage and deb, Windows installer and zip). Unsigned: Windows SmartScreen will warn. Verify files with SHA256SUMS-desktop.txt." --target "$GITHUB_SHA" "${DRAFT_FLAG[@]}"
+            gh release create "$TAG" --draft --title "TravelAI $TAG" --target "$(git rev-parse HEAD)" \
+              --notes "Desktop builds (Linux AppImage and deb, Windows installer and zip). Unsigned: Windows SmartScreen will warn. Verify files with SHA256SUMS-desktop.txt."
           fi
           gh release upload "$TAG" assets/* --clobber
 
@@ -113,7 +117,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     needs: [build, publish]
-    if: failure()
+    if: always() && !inputs.release_tag && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     permissions:
       contents: read
       issues: write

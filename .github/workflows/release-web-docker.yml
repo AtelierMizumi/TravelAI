@@ -1,29 +1,30 @@
 name: Release Web & Multi-Arch Docker
 
 on:
-  push:
-    tags: ["v*"]
+  # Called by release.yml, which owns the tag and the draft. A called workflow sees the caller's event and ref,
+  # so everything below looks at inputs.release_tag first.
+  workflow_call:
+    inputs:
+      release_tag:
+        description: "Existing tag to build; its draft release already exists"
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag name for the release, e.g. v2.2.0"
+        description: "Existing tag to build, e.g. v2.2.0. Files are added to its release, or to a new draft"
         required: true
         type: string
-      draft:
-        description: "Create the release as a draft when it does not exist yet"
-        required: false
-        type: boolean
-        default: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-web-docker-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  group: release-web-docker-${{ inputs.release_tag || inputs.tag }}
   cancel-in-progress: false
 
 env:
-  TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  TAG: ${{ inputs.release_tag || inputs.tag }}
   PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN || 'https://travelai.minhthuan.dev' }}
 
 jobs:
@@ -33,6 +34,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ format('refs/tags/{0}', inputs.release_tag || inputs.tag) }}
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -59,14 +62,26 @@ jobs:
           retention-days: 14
 
   publish-docker:
-    name: Publish Multi-Arch Docker (linux/amd64, linux/arm64)
+    name: Publish ${{ matrix.image }} image (linux/amd64, linux/arm64)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
     permissions:
       contents: read
       packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: backend
+            file: backend/Dockerfile
+          - image: ai
+            file: ai-service/Dockerfile
+          - image: web
+            file: deploy/web/Dockerfile
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ format('refs/tags/{0}', inputs.release_tag || inputs.tag) }}
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
@@ -74,67 +89,29 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Compute Docker image tags
-        id: meta
-        run: |
-          if [[ "$TAG" == *-* ]]; then
-            echo "is_stable=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "is_stable=true" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Backend image (multi-arch)
+      - name: Resolve the built commit
+        id: rev
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      # Only the version tag is pushed here; the floating tag moves when the whole release is promoted.
+      - name: Build and push
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: backend/Dockerfile
+          file: ${{ matrix.file }}
           platforms: linux/amd64,linux/arm64
+          build-args: ${{ matrix.image == 'web' && format('PUBLIC_ORIGIN={0}', env.PUBLIC_ORIGIN) || '' }}
           push: true
-          tags: |
-            ghcr.io/ateliermizumi/travelai-backend:${{ env.TAG }}
-            ${{ steps.meta.outputs.is_stable == 'true' && 'ghcr.io/ateliermizumi/travelai-backend:latest' || '' }}
+          tags: ghcr.io/ateliermizumi/travelai-${{ matrix.image }}:${{ env.TAG }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.revision=${{ steps.rev.outputs.sha }}
             org.opencontainers.image.version=${{ env.TAG }}
-          cache-from: type=gha,scope=backend
-          cache-to: type=gha,scope=backend,mode=max
-      - name: AI image (multi-arch)
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: ai-service/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: |
-            ghcr.io/ateliermizumi/travelai-ai:${{ env.TAG }}
-            ${{ steps.meta.outputs.is_stable == 'true' && 'ghcr.io/ateliermizumi/travelai-ai:latest' || '' }}
-          labels: |
-            org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ env.TAG }}
-          cache-from: type=gha,scope=ai
-          cache-to: type=gha,scope=ai,mode=max
-      - name: Web image (multi-arch)
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: deploy/web/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          build-args: PUBLIC_ORIGIN=${{ env.PUBLIC_ORIGIN }}
-          push: true
-          tags: |
-            ghcr.io/ateliermizumi/travelai-web:${{ env.TAG }}
-            ${{ steps.meta.outputs.is_stable == 'true' && 'ghcr.io/ateliermizumi/travelai-web:latest' || '' }}
-          labels: |
-            org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ env.TAG }}
-          cache-from: type=gha,scope=web
-          cache-to: type=gha,scope=web,mode=max
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,scope=${{ matrix.image }},mode=max
 
   publish:
     name: Publish Web bundle to GitHub release
-    needs: [build-web, publish-docker]
+    needs: [build-web]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -144,6 +121,8 @@ jobs:
       GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ format('refs/tags/{0}', inputs.release_tag || inputs.tag) }}
       - uses: actions/download-artifact@v4
         with:
           pattern: web-bundle-*
@@ -151,15 +130,10 @@ jobs:
           path: dist
       - name: Merge SHA-256 checksums
         run: bash scripts/merge-checksums.sh dist SHA256SUMS-web.txt
-      - name: Upload to release
-        env:
-          TARGET_SHA: ${{ github.sha }}
+      - name: Upload to the release, or to a new draft
         run: |
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            FLAGS=(--generate-notes --target "$TARGET_SHA")
-            if [[ "${{ inputs.draft }}" == "true" ]]; then FLAGS+=(--draft); fi
-            if [[ "$TAG" == *-* ]]; then FLAGS+=(--prerelease); fi
-            gh release create "$TAG" --title "TravelAI ${TAG}" "${FLAGS[@]}"
+            gh release create "$TAG" --draft --title "TravelAI ${TAG}" --generate-notes --target "$(git rev-parse HEAD)"
           fi
           gh release upload "$TAG" dist/* --clobber
 
@@ -168,7 +142,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     needs: [build-web, publish-docker, publish]
-    if: failure()
+    if: always() && !inputs.release_tag && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     permissions:
       contents: read
       issues: write
