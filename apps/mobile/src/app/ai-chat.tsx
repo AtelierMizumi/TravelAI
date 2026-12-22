@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import * as Speech from "expo-speech";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import {
   Action,
   Card,
@@ -10,6 +10,7 @@ import {
   Screen,
   ui,
   useAction,
+  ThemedText as Text,
 } from "@/components/ui";
 import { useAuth } from "@/context/auth";
 import { useMembership } from "@/context/membership";

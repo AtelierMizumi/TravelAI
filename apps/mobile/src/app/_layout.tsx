@@ -29,7 +29,7 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
+  
   useWindowDimensions,
   View,
 } from "react-native";
@@ -41,7 +41,7 @@ import { AuthProvider, useAuth } from "@/context/auth";
 import { MembershipProvider, useMembership } from "@/context/membership";
 import { RouteError, ScreenBoundary } from "@/components/route-error";
 import { Support } from "@/components/support";
-import { Nav, ui } from "@/components/ui";
+import { Nav, ui, ThemedText as Text } from "@/components/ui";
 import { useRealtime } from "@/hooks/use-realtime";
 import { useResource } from "@/hooks/use-resource";
 import { getTierPalette, headerProfileLabel } from "@/services/monetization-helpers";

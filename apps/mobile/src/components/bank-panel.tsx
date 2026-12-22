@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Text } from "react-native";
 import {
   Action,
   Card,
@@ -10,6 +9,7 @@ import {
   serviceTime,
   ui,
   useAction,
+  ThemedText as Text,
 } from "@/components/ui";
 import { api } from "@/services/api";
 import { useResource } from "@/hooks/use-resource";

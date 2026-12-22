@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { AdminButton, AdminPanel, adminList } from "@/components/admin/list-ui";
 import { useTheme } from "@/context/theme";
 import { provinceFor } from "@/services/provinces";
@@ -13,6 +13,7 @@ import {
   serviceTime,
   ui,
   useAction,
+  ThemedText as Text,
 } from "@/components/ui";
 import { useResource } from "@/hooks/use-resource";
 import { api, operationKey } from "@/services/api";

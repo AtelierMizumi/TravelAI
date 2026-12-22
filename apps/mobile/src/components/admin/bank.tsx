@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { Text } from "react-native";
-import { Action, Card, ErrorText, Field, ui, useAction } from "@/components/ui";
+import { Action, Card, ErrorText, Field, ui, useAction, ThemedText as Text } from "@/components/ui";
 import { api } from "@/services/api";
 export function AdminBank() {
   const [card, setCard] = useState("");

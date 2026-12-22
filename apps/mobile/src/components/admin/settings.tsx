@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
-import { Switch, Text, View } from "react-native";
-import { Card, ErrorText, Field, Nav, ui, useAction } from "@/components/ui";
+import { Switch, View } from "react-native";
+import { Card, ErrorText, Field, Nav, ui, useAction, ThemedText as Text } from "@/components/ui";
 import { AdminButton, adminList } from "@/components/admin/list-ui";
 import { useAuth } from "@/context/auth";
 import { useTheme } from "@/context/theme";

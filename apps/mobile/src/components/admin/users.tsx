@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Switch, Text, View } from "react-native";
+import { Switch, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { AdminButton, AdminPanel, adminList } from "@/components/admin/list-ui";
-import { Action, Card, ErrorText, Field, ui, useAction } from "@/components/ui";
+import { Action, Card, ErrorText, Field, ui, useAction, ThemedText as Text } from "@/components/ui";
 import { useTheme } from "@/context/theme";
 import { useResource } from "@/hooks/use-resource";
 import { api } from "@/services/api";

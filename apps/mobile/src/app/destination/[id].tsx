@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import * as Linking from "expo-linking";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { DestinationFrames } from "@/components/DestinationFrames";
 import { ImageCredit } from "@/components/image-credit";
 import { LandmarkPoc } from "@/components/landmark-poc";
 import { MapsLink } from "@/components/maps-link";
 import { SponsoredStrip } from "@/components/sponsored-strip";
-import { Card, ErrorText, Nav, Screen, money, ui } from "@/components/ui";
+import { Card, ErrorText, Nav, Screen, money, ui, ThemedText as Text } from "@/components/ui";
 import { VipConcierge } from "@/components/vip-concierge";
 import { HydrationSafeIonicon as Ionicons } from "@/components/hydration-safe-icon";
 import { useMembership } from "@/context/membership";
