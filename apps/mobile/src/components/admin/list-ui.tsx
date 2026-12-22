@@ -2,7 +2,7 @@ import { useTheme } from "@/context/theme";
 import { LIGHT_TOKENS } from "@/services/theme-tokens";
 import { Ionicons } from "@expo/vector-icons";
 import { useState, type ComponentProps, type PropsWithChildren } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View, type ViewProps } from "react-native";
 
 type Icon = ComponentProps<typeof Ionicons>["name"];
 
@@ -59,6 +59,20 @@ export const adminList = StyleSheet.create({
   badgeText: { color: LIGHT_TOKENS.accent, fontWeight: "700", fontSize: 11 },
   empty: { color: LIGHT_TOKENS.inkMuted, fontSize: 13, padding: 20, textAlign: "center" },
 });
+
+export function AdminAvatar({ style, ...props }: ViewProps) {
+  const { tokens } = useTheme();
+  return <View {...props} style={[adminList.avatar, { backgroundColor: tokens.surfaceAlt }, style]} />;
+}
+
+export function AdminBadge({ children }: PropsWithChildren) {
+  const { tokens } = useTheme();
+  return (
+    <View style={[adminList.badge, { backgroundColor: tokens.surfaceAlt }]}>
+      <Text style={[adminList.badgeText, { color: tokens.accent }]}>{children}</Text>
+    </View>
+  );
+}
 
 export function AdminButton({
   title,

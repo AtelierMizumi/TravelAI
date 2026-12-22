@@ -3,19 +3,23 @@ import { syntheticApi } from './fixtures/ux';
 
 test.beforeEach(async ({ page }) => { await syntheticApi(page); });
 
-test('featured depth stays within stable bounds and supports press', async ({ page }) => {
-  await page.goto('/');
-  const card = page.locator('[data-featured-destination]').first();
-  await expect(card).toBeVisible(); await card.scrollIntoViewIfNeeded();
-  const before = await card.boundingBox();
+test('home service card gives feedback within stable bounds and opens on press', async ({ page }) => {
+  await page.goto('/?skipIntro=1');
+  const card = page.locator('[data-hover-surface="card"]').filter({ hasText: 'Khám phá tour' });
+  await card.scrollIntoViewIfNeeded();
+  await expect(card).toBeInViewport();
+  await page.locator('.hj-stage').waitFor();
+  const look = () => card.evaluate(el => getComputedStyle(el).backgroundColor);
+  const size = () => card.evaluate(el => ({ w: el.clientWidth, h: el.clientHeight, transform: getComputedStyle(el).transform }));
+  const [color, before] = [await look(), await size()];
   await card.hover();
-  await expect.poll(() => card.evaluate(el => getComputedStyle(el).boxShadow)).not.toBe('none');
-  expect(await card.boundingBox()).toEqual(before);
-  expect(await card.evaluate(el => getComputedStyle(el).transform)).toBe('none');
-  await page.mouse.down(); await expect(card).toHaveAttribute('data-pressed', 'true');
-  await page.mouse.move(0, 0); await page.mouse.up();
+  await expect.poll(look).not.toBe(color);
+  expect(await size()).toEqual(before);
+  expect(before.transform).toBe('none');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect.poll(() => card.evaluate(el => getComputedStyle(el).transitionDuration)).toMatch(/^0s(, 0s)*$/);
+  await card.click();
+  await expect(page).toHaveURL(/\/booking\/tours$/);
 });
 
 test('search focus and clear keep filtering and input geometry', async ({ page }) => {

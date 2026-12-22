@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import {
   Action,
   Card,
@@ -9,6 +9,7 @@ import {
   serviceTime,
   ui,
   useAction,
+  ThemedText as Text,
 } from "@/components/ui";
 import { useTheme } from "@/context/theme";
 import { useResource } from "@/hooks/use-resource";

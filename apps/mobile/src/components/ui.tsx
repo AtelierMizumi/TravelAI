@@ -15,6 +15,7 @@ import {
   View,
   useWindowDimensions,
   type TextInputProps,
+  type TextProps,
 } from "react-native";
 import Animated, {
   interpolateColor,
@@ -121,6 +122,16 @@ export const ui = StyleSheet.create({
   },
   image: { width: "100%", height: 240, borderRadius: LIGHT_TOKENS.radiusMd },
 });
+
+const THEMED_COLORS = ["ink", "inkMuted", "accent", "danger"] as const;
+
+/** Text that follows the theme: the `ui` styles above carry light-theme colors, unreadable on dark surfaces. */
+export function ThemedText({ style, ...props }: TextProps) {
+  const { isDark, tokens } = useTheme();
+  const color = isDark ? StyleSheet.flatten(style)?.color : undefined;
+  const key = color && THEMED_COLORS.find((name) => LIGHT_TOKENS[name] === color);
+  return <Text {...props} style={key ? [style, { color: tokens[key] }] : style} />;
+}
 
 export function Screen({
   title,

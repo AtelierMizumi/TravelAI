@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Switch, Text, View } from "react-native";
-import { Action, Card, ErrorText, Field, ui, useAction } from "@/components/ui";
+import { Switch, View } from "react-native";
+import { Action, Card, ErrorText, Field, ui, useAction, ThemedText as Text } from "@/components/ui";
 import { useResource } from "@/hooks/use-resource";
 import { api } from "@/services/api";
 import type { Offer } from "@/services/types";

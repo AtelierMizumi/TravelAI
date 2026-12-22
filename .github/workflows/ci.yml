@@ -148,7 +148,7 @@ jobs:
   compose-smoke:
     name: Compose stack, seed and smoke
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     needs: [backend, mobile, ai, scripts]
     env:
       COMPOSE_PROJECT_NAME: travelai-prod
@@ -194,6 +194,20 @@ jobs:
           grep -q "created=0" second.log
       - name: Smoke test with demo data
         run: SEEDED=1 bash scripts/smoke-edge.sh http://127.0.0.1:8088
+      - name: Install the browser
+        working-directory: apps/mobile
+        run: npx playwright install --with-deps chromium
+      - name: Browser tests
+        working-directory: apps/mobile
+        run: npx playwright test
+      - name: Keep browser traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-results
+          path: apps/mobile/test-results
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Logs on failure
         if: failure()
         run: |

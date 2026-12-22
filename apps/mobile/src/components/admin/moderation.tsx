@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Image } from "expo-image";
-import { Text, View } from "react-native";
-import { ErrorText, useAction } from "@/components/ui";
-import { AdminButton, AdminPanel, adminList } from "@/components/admin/list-ui";
+import { View } from "react-native";
+import { ErrorText, ThemedText as Text, useAction } from "@/components/ui";
+import { AdminBadge, AdminButton, AdminPanel, adminList } from "@/components/admin/list-ui";
 import { useResource } from "@/hooks/use-resource";
 import { api } from "@/services/api";
 import type { Post } from "@/services/types";
@@ -22,7 +22,7 @@ export function AdminPosts() {
       {!posts.loading && posts.data?.length === 0 && <Text style={adminList.empty}>Chưa có bài viết.</Text>}
       {posts.data?.map(post => <View key={post.id} style={adminList.row}>
         {!!post.image && <Image source={{ uri: post.image }} contentFit="cover" style={{ width: 48, height: 48, borderRadius: 11 }} />}
-        <View style={adminList.body}><Text style={adminList.name}>{post.authorName || "Người dùng"}</Text><Text numberOfLines={2} style={adminList.sub}>{post.content || "Bài viết có hình ảnh"}</Text><View style={adminList.badge}><Text style={adminList.badgeText}>{post.status || "Chưa rõ trạng thái"}</Text></View></View>
+        <View style={adminList.body}><Text style={adminList.name}>{post.authorName || "Người dùng"}</Text><Text numberOfLines={2} style={adminList.sub}>{post.content || "Bài viết có hình ảnh"}</Text><AdminBadge>{post.status || "Chưa rõ trạng thái"}</AdminBadge></View>
         <View style={adminList.actions}>
           <AdminButton title="Duyệt" icon="checkmark-outline" disabled={action.busy} onPress={() => action.run(() => moderate(post.id, "approve"))} />
           <AdminButton title="Gỡ" icon="eye-off-outline" disabled={action.busy} onPress={() => action.run(() => moderate(post.id, "reject"))} />

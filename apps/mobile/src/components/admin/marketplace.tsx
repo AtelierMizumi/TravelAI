@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { PinTabs } from "@/components/pin-ui";
-import { Action, Card, ErrorText, Field, money, ui, useAction } from "@/components/ui";
+import { Action, Card, ErrorText, Field, money, ui, useAction, ThemedText as Text } from "@/components/ui";
 import { useTheme } from "@/context/theme";
 import { useResource } from "@/hooks/use-resource";
 import { api } from "@/services/api";

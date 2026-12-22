@@ -22,10 +22,10 @@ test.beforeEach(async ({ page }) => {
     };
   });
 });
-test('important sections reveal on all six routes; long list cells are not observers', async ({ page }) => {
-  for (const route of ['/', '/feed', '/explore', '/detection', '/profile', '/destination/101']) {
+test('important sections reveal on every route that has them; long list cells are not observers', async ({ page }) => {
+  for (const route of ['/feed', '/explore', '/detection', '/profile', '/destination/101']) {
     await page.goto(route);
-    if (route === '/' || route === '/explore') await expect(page.getByText('Điểm thử nghiệm 1', { exact: true }).first()).toBeAttached();
+    if (route === '/explore') await expect(page.getByText('Điểm thử nghiệm 1', { exact: true }).first()).toBeAttached();
     await page.evaluate(() => document.fonts.ready);
     const sections = page.locator('[data-motion-section]');
     await expect(sections.first()).toBeAttached();
@@ -59,32 +59,31 @@ test('card hover changes color without moving geometry and resets after pointer 
 });
 
 test('below-fold reveal waits for scrolling, runs once, survives tab return and reload', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.getByText('Điểm thử nghiệm 1', { exact: true }).first()).toBeAttached();
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await page.goto('/profile');
+  const tools = page.locator('[data-motion-section="profile-tools"]');
+  await expect(tools).toHaveAttribute('data-motion-state', 'waiting');
   await page.evaluate(() => document.fonts.ready);
-  const footer = page.locator('[data-motion-section="home-footer"]');
-  await expect(footer).toHaveAttribute('data-motion-state', 'waiting');
-  const size = await footer.evaluate(el => ({ w: el.clientWidth, h: el.clientHeight }));
-  await page.mouse.move(600, 500); await page.mouse.wheel(0, 8000);
-  await expect(footer).toHaveAttribute('data-motion-state', 'complete');
-  expect(await footer.evaluate(el => ({ w: el.clientWidth, h: el.clientHeight }))).toEqual(size);
-  const count = () => page.evaluate(() => (window as any).gapAnimations.filter((a: any) => a.id === 'home-footer').length);
+  await tools.scrollIntoViewIfNeeded();
+  await expect(tools).toHaveAttribute('data-motion-state', 'complete');
+  const count = () => page.evaluate(() => (window as any).gapAnimations.filter((a: any) => a.id === 'profile-tools').length);
   expect(await count()).toBe(1);
-  await page.mouse.wheel(0, -8000); await page.mouse.wheel(0, 8000);
+  const size = await tools.evaluate(el => ({ w: el.clientWidth, h: el.clientHeight }));
+  await page.mouse.move(600, 300); await page.mouse.wheel(0, -8000); await page.mouse.wheel(0, 8000);
   expect(await count()).toBe(1);
+  expect(await tools.evaluate(el => ({ w: el.clientWidth, h: el.clientHeight }))).toEqual(size);
   await page.getByRole('link', { name: 'Khám phá', exact: true }).first().click();
   await expect(page).toHaveURL(/\/explore$/);
   await expect(page.locator('[data-motion-section="explore-intro"]')).toHaveAttribute('data-motion-state', 'complete');
-  await page.getByRole('link', { name: 'Trang chủ', exact: true }).first().click();
-  await expect(page).toHaveURL(/\/$/);
-  await expect(footer).toHaveAttribute('data-motion-state', 'complete');
+  await page.getByRole('link', { name: 'Tài khoản', exact: true }).first().click();
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(tools).toHaveAttribute('data-motion-state', 'complete');
   expect(await count()).toBe(1);
   await page.reload();
-  await expect(footer).toHaveAttribute('data-motion-state', 'waiting');
-  await footer.scrollIntoViewIfNeeded();
-  await expect(footer).toHaveAttribute('data-motion-state', 'complete');
+  await expect(tools).toHaveAttribute('data-motion-state', 'waiting');
+  await tools.scrollIntoViewIfNeeded();
+  await expect(tools).toHaveAttribute('data-motion-state', 'complete');
   expect(await count()).toBe(1);
-  await page.screenshot({ path: '/tmp/travelai-gap/home-scroll.png' });
 });
 
 test('mouse feedback covers tour/hotel, nav, button, dropdown trigger and icon without layout changes', async ({ page }) => {
@@ -113,20 +112,23 @@ test('mouse feedback covers tour/hotel, nav, button, dropdown trigger and icon w
 
 test('reduced motion, observer fallback and focused sections stay visible', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/');
+  await page.goto('/profile');
+  await expect(page.locator('[data-motion-section="profile-tools"]')).toHaveAttribute('data-motion-state', 'complete');
   expect(await page.locator('[data-motion-section]').evaluateAll(nodes => nodes.every(n => n.getAnimations().length === 0))).toBe(true);
   await page.goto('/explore');
   const card = page.locator('[data-hover-surface="card"]').first(); await card.hover();
   await expect(card).toHaveCSS('transition-duration', '0s');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.goto('/');
-  await expect(page.locator('[data-motion-kind="hero"]')).toHaveAttribute('data-motion-state', 'complete');
-  const section = page.locator('[data-motion-section="home-actions"]');
-  await section.getByRole('button').first().focus();
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await page.goto('/profile');
+  const section = page.locator('[data-motion-section="profile-tools"]');
+  await expect(section).toHaveAttribute('data-motion-state', 'waiting');
+  await section.getByRole('link').first().focus();
   await expect(section).toHaveAttribute('data-motion-state', 'complete');
   expect(await section.evaluate(el => getComputedStyle(el).opacity)).toBe('1');
   await page.addInitScript(() => { Object.defineProperty(window, 'IntersectionObserver', { value: undefined }); });
   await page.reload();
+  await expect(section).toHaveAttribute('data-motion-state', 'complete');
   expect(await page.locator('[data-motion-section]').evaluateAll(nodes => nodes.every(n => getComputedStyle(n).opacity === '1' && n.getAnimations().length === 0))).toBe(true);
 });
 
