@@ -395,7 +395,8 @@ class CatalogValidationIntegrationTest {
 
         // Missing place returns 404 on GET, PUT, and DELETE; deleting existing place removes row then returns 404
         mvc.perform(get("/api/places/999999999"))
-                .andExpect(status().isNotFound()).andExpect(problemJson());
+                .andExpect(status().isNotFound()).andExpect(problemJson())
+                .andExpect(jsonPath("$.message").value("Không tìm thấy địa danh."));
         mvc.perform(put("/api/places/999999999")
                         .header("Authorization", adminBearer)
                         .contentType(MediaType.APPLICATION_JSON)

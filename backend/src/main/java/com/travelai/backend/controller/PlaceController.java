@@ -95,7 +95,7 @@ public class PlaceController {
     public ResponseEntity<Place> get(@PathVariable Long id) {
         return repo.findById(id)
                 .map(ResponseEntity::ok)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Place not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy địa danh."));
     }
 
     @Transactional
@@ -104,7 +104,7 @@ public class PlaceController {
         requireAdminForHttpWrite();
         validatePlaceFields(request, false, id);
         Place place = repo.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Place not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy địa danh."));
 
         if (request.getScenes() != null) place.setScenes(new ArrayList<>(request.getScenes()));
         if (request.getName() != null) place.setName(cleanText(request.getName()));
@@ -210,7 +210,7 @@ public class PlaceController {
     public ResponseEntity<?> delete(@PathVariable Long id) {
         requireAdminForHttpWrite();
         Place place = repo.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Place not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy địa danh."));
         if (deleteGuard.inUse(place)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, CatalogDeleteGuard.PLACE_MESSAGE);
         }
