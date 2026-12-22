@@ -127,6 +127,7 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
             "Khám phá Việt Nam": "app/(tabs)/explore.tsx",
             "Khám phá qua hình ảnh": "screens/recognition.tsx",
             "Hồ sơ của bạn": "app/(tabs)/profile.tsx",
+            "Trang này gặp sự cố": "components/route-error.tsx",
         }.items():
             self.assertIn(heading, script)
             self.assertIn(heading, (ROOT / "apps/mobile/src" / source).read_text(encoding="utf-8"))
