@@ -10,8 +10,8 @@ test('SSR hydration has no recoverable errors on desktop and compact detail page
     await page.setViewportSize({ width, height: 844 });
     for (const route of ['/destination/101', '/destination/14', '/']) {
       await page.goto(route);
-      if (route !== '/') await page.getByRole('link', { name: 'Khám phá tour →' }).waitFor();
-      else await page.getByText('Điểm thử nghiệm 1', { exact: true }).first().waitFor();
+      if (route !== '/') await page.getByRole('link', { name: 'Xem tất cả tour →' }).waitFor();
+      else await page.locator('.hj-stage').waitFor();
     }
   }
   expect(errors).toEqual([]);
@@ -28,7 +28,7 @@ test('async authenticated data and explicit WebGL initialization do not mismatch
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error' && /hydrat|server rendered|#418/i.test(message.text())) errors.push(message.text()); });
   await page.goto('/destination/14');
-  await expect(page.getByText('Địa điểm hydration tổng hợp', { exact: true })).toBeVisible();
+  await expect(page.getByText('Địa điểm hydration tổng hợp', { exact: true }).first()).toBeVisible();
   await expect(page.getByLabel('Mô hình đình Việt Nam 3D')).toHaveCount(0);
   await page.getByRole('button', { name: 'Mở mô hình 3D thử nghiệm' }).click();
   await expect(page.getByRole('status').filter({ hasText: '3D sẵn sàng' })).toBeVisible();

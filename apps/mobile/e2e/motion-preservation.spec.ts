@@ -2,13 +2,11 @@ import { test, expect } from '@playwright/test';
 import { syntheticApi } from './fixtures/ux';
 test.beforeEach(async ({ page }) => { await syntheticApi(page); await page.addInitScript(() => localStorage.setItem('travelai_token', 'synthetic-m2-only')); });
 
-test('M2 hero is retained without a root transform', async ({ page }) => {
-  await page.goto('/');
-  const hero = page.locator('[data-motion-kind="hero"]');
-  await expect(hero).toHaveCount(1);
-  await expect(hero).toHaveAttribute('data-motion-state', 'complete');
+test('home hero is retained without a root transform', async ({ page }) => {
+  await page.goto('/?skipIntro=1');
+  await expect(page.locator('[data-hj-hero="true"] .hj-stage')).toHaveCount(1);
+  await expect(page.locator('.hj-stage')).toBeVisible();
   await expect(page.getByTestId('depth-camera')).toHaveCSS('transform', 'none');
-  await page.screenshot({ path: '/tmp/travelai-m2-after/home.png', fullPage: true });
 });
 test('M2 reveal runs once and stays within twelve pixels without layout changes', async ({ page }) => {
   await page.addInitScript(() => {
@@ -19,7 +17,7 @@ test('M2 reveal runs once and stays within twelve pixels without layout changes'
       return original.call(this, frames, options);
     };
   });
-  await page.goto('/');
+  await page.goto('/explore');
   await expect(page.getByText('Điểm thử nghiệm 1', { exact: true }).first()).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
   const reveal = page.locator('[data-motion-kind="reveal"]').first();
@@ -40,13 +38,14 @@ test('M2 reveal runs once and stays within twelve pixels without layout changes'
     if (frame.transform) expect(frame.transform).toMatch(/^translateY\((0|10)px\)$/);
   }
 });
-test('reduced-motion and unavailable observer leave readable interactive content', async ({ page }) => {
+test('reduced-motion leaves readable interactive content', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/');
-  await expect(page.locator('[data-motion-kind="hero"]')).toHaveAttribute('data-motion-state', 'complete');
+  await page.goto('/explore');
+  await expect(page.locator('[data-motion-section="explore-intro"]')).toHaveAttribute('data-motion-state', 'complete');
   expect(await page.locator('[data-motion-kind]').evaluateAll(nodes => nodes.every(n => n.getAnimations().length === 0))).toBe(true);
-  await page.getByRole('button', { name: 'Điểm đến tiếp theo' }).click();
-  await expect(page.getByText('02 / 08', { exact: true })).toBeVisible();
+  await page.goto('/?skipIntro=1');
+  await page.getByRole('button', { name: 'Đi tới Cố Đô Huế', exact: true }).click();
+  await expect(page.locator('.hj-title-base')).toContainText('HUẾ');
 });
 test('feed, existing exploration and destination detail preserve route entries and readable data', async ({ page }) => {
   for (const [route, title] of [['/feed', 'Cộng đồng du lịch'], ['/booking/tours', 'Khám phá tour'], ['/destination/101', 'Điểm thử nghiệm 1']]) {
@@ -61,9 +60,9 @@ test('feed, existing exploration and destination detail preserve route entries a
 
 test('missing IntersectionObserver falls back to immediately visible content', async ({ page }) => {
   await page.addInitScript(() => { Object.defineProperty(window, 'IntersectionObserver', { value: undefined }); });
-  await page.goto('/');
-  await expect(page.locator('[data-motion-kind="hero"]')).toHaveAttribute('data-motion-state', 'complete');
-  await expect(page.getByText('Chụp & khám phá', { exact: true })).toBeVisible();
+  await page.goto('/explore');
+  await expect(page.locator('[data-motion-section="explore-intro"]')).toHaveAttribute('data-motion-state', 'complete');
+  await expect(page.getByText('Chọn hành trình của bạn', { exact: true })).toBeVisible();
   expect(await page.locator('[data-motion-kind]').evaluateAll(nodes => nodes.every(n => n.getAnimations().length === 0))).toBe(true);
 });
 test('in-flight entry pauses while hidden and runtime reduced-motion resolves to visible endpoint', async ({ page }) => {
@@ -81,23 +80,22 @@ test('in-flight entry pauses while hidden and runtime reduced-motion resolves to
       return result;
     };
   });
-  await page.goto('/');
-  const hero = page.locator('[data-motion-kind="hero"]');
-  await expect(hero).toHaveAttribute('data-motion-state', 'entering');
+  await page.goto('/explore');
+  const intro = page.locator('[data-motion-section="explore-intro"]');
+  await expect(intro).toHaveAttribute('data-motion-state', 'entering');
   await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
-  await expect(hero).toHaveAttribute('data-motion-state', 'paused');
+  await expect(intro).toHaveAttribute('data-motion-state', 'paused');
   await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); });
-  await expect(hero).toHaveAttribute('data-motion-state', 'entering');
+  await expect(intro).toHaveAttribute('data-motion-state', 'entering');
   await page.mouse.move(600, 500); await page.mouse.wheel(0, 1800);
-  await expect(hero).toHaveAttribute('data-motion-state', 'paused');
+  await expect(intro).toHaveAttribute('data-motion-state', 'paused');
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect(hero).toHaveAttribute('data-motion-state', 'complete');
-  expect(await hero.evaluate(el => el.getAnimations().length)).toBe(0);
+  await expect(intro).toHaveAttribute('data-motion-state', 'complete');
+  expect(await intro.evaluate(el => el.getAnimations().length)).toBe(0);
   expect(await page.evaluate(() => (window as any).observerStats.disconnected)).toBeGreaterThan(0);
 });
 test('keyboard focus bypasses reveal and hover never lifts cards or action buttons', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.locator('[data-motion-kind="hero"]')).toHaveAttribute('data-motion-state', 'complete');
+  await page.goto('/explore');
   const reveal = page.locator('[data-motion-kind="reveal"]').filter({ has: page.locator('a, button, [role="button"]') }).first();
   await reveal.locator('a, button, [role="button"]').first().focus();
   await expect(reveal).toHaveAttribute('data-motion-state', 'complete');

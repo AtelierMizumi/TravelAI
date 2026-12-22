@@ -3,9 +3,10 @@ import { syntheticApi } from './fixtures/ux';
 test.beforeEach(async ({ page }) => {
   await syntheticApi(page);
   await page.addInitScript(() => {
+    // The destination hero draws with WebGL too; only the model viewer's buffers count here.
     const buffers = new Set<WebGLBuffer>();
     const create = WebGL2RenderingContext.prototype.createBuffer, remove = WebGL2RenderingContext.prototype.deleteBuffer;
-    WebGL2RenderingContext.prototype.createBuffer = function() { const buffer = create.call(this); if (buffer) buffers.add(buffer); return buffer; };
+    WebGL2RenderingContext.prototype.createBuffer = function() { const buffer = create.call(this); if (buffer && !(this.canvas as HTMLCanvasElement).classList.contains('hj-stage-gl')) buffers.add(buffer); return buffer; };
     WebGL2RenderingContext.prototype.deleteBuffer = function(buffer) { if (buffer) buffers.delete(buffer); remove.call(this,buffer); };
     (window as any).livePocBuffers = () => buffers.size;
   });
@@ -14,7 +15,7 @@ test('POC is exclusive to place14, explicit-open, orbit/zoom/reset/resize and cl
   const errors: string[] = []; const consoleErrors: string[] = []; page.on('pageerror', error => errors.push(error.message)); page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
   await page.goto('/destination/101'); await expect(page.getByRole('button', { name: 'Mở mô hình 3D thử nghiệm' })).toHaveCount(0);
   await page.goto('/destination/14');
-  await page.getByRole('link', { name: 'Khám phá tour →' }).waitFor();
+  await page.getByRole('link', { name: 'Xem tất cả tour →' }).waitFor();
   expect(errors).toEqual([]); expect(consoleErrors).toEqual([]);
   await page.getByRole('button', { name: 'Mở mô hình 3D thử nghiệm' }).click();
   const canvas = page.getByLabel('Mô hình đình Việt Nam 3D'); await expect(canvas).toBeVisible();
@@ -45,7 +46,7 @@ test('WebGL unavailable keeps fallback and navigation usable', async ({ page }) 
   await page.goto('/destination/14'); await page.getByRole('button', { name: 'Mở mô hình 3D thử nghiệm' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Không thể mở 3D' })).toBeVisible();
   await expect(page.getByAltText('Ảnh thay thế cho mô hình 3D')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Khám phá tour →' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Xem tất cả tour →' })).toBeVisible();
 });
 
 test('visibility pause, context loss fallback and touch rotation', async ({ page }) => {
