@@ -1,6 +1,7 @@
 # Multi-stage build for the TravelAI 2.0 Spring Boot backend (Java 25).
 # Build context is the repository root: the landmark catalog in shared/ is packaged into the jar.
-FROM eclipse-temurin:25-jdk AS build
+# The jar is the same on every CPU, so build it natively instead of under QEMU.
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk AS build
 WORKDIR /build
 COPY backend/.mvn .mvn
 COPY backend/mvnw backend/pom.xml ./

@@ -352,7 +352,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     needs: [prepare, build-android, publish-release]
-    if: failure()
+    # A newer main commit cancels a running preview on purpose; that is not a failure.
+    if: >-
+      always() && (contains(needs.*.result, 'failure') ||
+      (contains(needs.*.result, 'cancelled') && github.event_name != 'workflow_run'))
     permissions:
       contents: read
       issues: write

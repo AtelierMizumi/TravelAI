@@ -1,7 +1,8 @@
 # Caddy + Expo web bundle + demo images. Build from the repository root:
 #   docker build -f deploy/web/Dockerfile --build-arg PUBLIC_ORIGIN=https://example.com .
 # PUBLIC_ORIGIN is public (it ends up in the bundle); never pass a secret as a build argument.
-FROM node:22-alpine AS build
+# The bundle is the same on every CPU, so build it natively: npm ci for arm64 under QEMU hangs.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS build
 WORKDIR /app
 COPY apps/mobile/package.json apps/mobile/package-lock.json ./
 RUN npm ci

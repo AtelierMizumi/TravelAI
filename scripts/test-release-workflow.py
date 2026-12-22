@@ -89,7 +89,10 @@ class FailureNotificationContractTest(unittest.TestCase):
         jobs = wf["jobs"]
         self.assertIn("notify-failure", jobs, f"{path.name} has no notify-failure job")
         job = jobs["notify-failure"]
-        self.assertTrue(job["if"].replace(" ", "").startswith("failure()"))
+        # A job that hits timeout-minutes ends as "cancelled", which failure() does not see.
+        self.assertIn("always()", job["if"])
+        self.assertIn("contains(needs.*.result, 'failure')", job["if"])
+        self.assertIn("contains(needs.*.result, 'cancelled')", job["if"])
         others = sorted(name for name in jobs if name != "notify-failure")
         self.assertEqual(sorted(job["needs"]), others)
         self.assertEqual(job["permissions"].get("issues"), "write")
@@ -107,6 +110,13 @@ class FailureNotificationContractTest(unittest.TestCase):
 
     def test_auto_release_reports_failures(self) -> None:
         self._check(AUTO_WF)
+
+    def test_release_web_docker_reports_failures(self) -> None:
+        self._check(WEB_DOCKER_WF)
+
+    def test_ci_never_reports_pull_request_runs(self) -> None:
+        cond = load_yaml(CI_WF)["jobs"]["notify-failure"]["if"]
+        self.assertTrue(cond.rstrip(" }").endswith("&& github.event_name != 'pull_request'"), cond)
 
     def test_ci_does_not_cancel_runs_on_main(self) -> None:
         cancel = str(load_yaml(CI_WF)["concurrency"]["cancel-in-progress"])
@@ -240,6 +250,25 @@ class WebAndMultiArchDockerReleaseContractTest(unittest.TestCase):
         self.assertTrue(any(u.startswith("docker/setup-buildx-action") for u in uses_list))
         platforms = [str(s.get("with", {}).get("platforms", "")) for s in docker_steps if "platforms" in s.get("with", {})]
         self.assertTrue(platforms and all("linux/amd64" in p and "linux/arm64" in p for p in platforms))
+
+    def test_each_image_builds_on_its_own(self) -> None:
+        job = self.wf["jobs"]["publish-docker"]
+        self.assertFalse(job["strategy"]["fail-fast"])
+        images = {i["image"]: i["file"] for i in job["strategy"]["matrix"]["include"]}
+        self.assertEqual(images, {"backend": "backend/Dockerfile", "ai": "ai-service/Dockerfile", "web": "deploy/web/Dockerfile"})
+
+    def test_platform_build_never_moves_latest(self) -> None:
+        self.assertNotIn(":latest", WEB_DOCKER_WF.read_text(encoding="utf-8"))
+
+    def test_web_bundle_does_not_wait_for_docker(self) -> None:
+        self.assertEqual(self.wf["jobs"]["publish"]["needs"], ["build-web"])
+
+    def test_arch_independent_build_stages_run_natively(self) -> None:
+        # npm ci for arm64 under QEMU hung for 35 minutes; the bundle and the jar are the same on every CPU.
+        for name in ("deploy/web/Dockerfile", "backend/Dockerfile"):
+            lines = (ROOT / name).read_text(encoding="utf-8").splitlines()
+            build = next(line for line in lines if line.startswith("FROM") and line.endswith("AS build"))
+            self.assertIn("--platform=$BUILDPLATFORM", build, name)
 
     def test_publish_merges_web_checksums(self) -> None:
         publish_run = " ".join(str(s.get("run", "")) for s in self.wf["jobs"]["publish"]["steps"])

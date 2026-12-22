@@ -269,7 +269,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     needs: [governance, secret-scan, backend, mobile, ai, scripts, desktop, compose-smoke, publish]
-    if: failure() && github.event_name != 'pull_request'
+    if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && github.event_name != 'pull_request'
     permissions:
       contents: read
       issues: write
