@@ -73,6 +73,13 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npx electron-builder --${{ matrix.target }} --publish never -c.extraMetadata.version="${TAG#v}"
+      - name: Install and launch the Linux packages
+        if: matrix.target == 'linux'
+        run: bash apps/desktop/scripts/smoke-linux.sh
+      - name: Install and launch the Windows packages
+        if: matrix.target == 'win'
+        shell: pwsh
+        run: apps/desktop/scripts/smoke-windows.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.target }}

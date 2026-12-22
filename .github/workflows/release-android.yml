@@ -247,11 +247,56 @@ jobs:
           path: ${{ runner.temp }}/release-assets/*
           retention-days: 14
 
+  smoke-android:
+    name: Launch the APK on an emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: [prepare, build-android]
+    if: needs.prepare.outputs.skip_preview != 'true' && (inputs.release_tag || github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository))
+    env:
+      # Public fingerprint of the release key. With another key, users must uninstall the app before updating.
+      RELEASE_SIGNER_SHA256: 88d6e7cd07f17d7d9b4189c741afa8b8f995d4d27dd30a83243b716ae7eb71dc
+      APK: release-assets/${{ needs.build-android.outputs.apk_name }}
+      SIGNING_MODE: ${{ needs.build-android.outputs.signing_mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || (github.event_name == 'workflow_run' && github.event.workflow_run.head_sha) || github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-release-${{ needs.prepare.outputs.tag }}
+          path: release-assets
+      - name: Let the runner use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install, open the main screens, look for crashes
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 3072M
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: bash scripts/android-smoke.sh "$APK" "$([ "$SIGNING_MODE" = release ] && echo "$RELEASE_SIGNER_SHA256")"
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-smoke-${{ needs.prepare.outputs.tag }}
+          path: android-smoke
+          if-no-files-found: ignore
+          retention-days: 14
+
   publish-release:
     name: Publish GitHub Release (${{ needs.prepare.outputs.tag }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [prepare, build-android]
+    needs: [prepare, build-android, smoke-android]
     if: needs.prepare.outputs.skip_preview != 'true' && (inputs.release_tag || github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository))
     permissions:
       contents: write
@@ -318,6 +363,7 @@ jobs:
           ### Quick Install
           1. Download \`${APK_NAME}\` from **Assets** below onto your Android device (Android 7.0+).
           2. Allow installing from unknown sources if prompted, then open **TravelAI**.
+          3. Nếu đang dùng v2.1.0, hãy gỡ bản cũ trước khi cài: khóa ký đã đổi từ v2.2.0.
 
           ${COMPARE_LINE}
           EOF
@@ -365,7 +411,7 @@ jobs:
     name: Report failure
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [prepare, build-android, publish-release]
+    needs: [prepare, build-android, smoke-android, publish-release]
     # A newer main commit cancels a running preview on purpose; that is not a failure.
     if: >-
       always() && !inputs.release_tag && (contains(needs.*.result, 'failure') ||

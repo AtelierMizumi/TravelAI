@@ -171,6 +171,7 @@ jobs:
             echo "Files: Android APK and AAB, Windows installer and zip, Linux AppImage and deb, web bundle."
             echo "Verify them with the three SHA256SUMS files. Images: \`ghcr.io/ateliermizumi/travelai-{backend,ai,web}:${TAG}\` (amd64, arm64)."
             echo "Windows builds are not code signed, so SmartScreen will warn."
+            echo "Android: nếu đang dùng v2.1.0, hãy gỡ bản cũ trước khi cài, vì khóa ký đã đổi."
           } >> notes.md
           gh release create "$TAG" --draft --verify-tag --title "TravelAI ${TAG}" --notes-file notes.md
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Contract tests for .github/workflows/release-android.yml and CI wiring."""
 
+import json
 import subprocess
 import tempfile
 import unittest
@@ -42,7 +43,7 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
 
     def test_all_jobs_checkout_workflow_run_head_sha(self) -> None:
         jobs = self.release["jobs"]
-        for job_name in ("prepare", "build-android", "publish-release"):
+        for job_name in ("prepare", "build-android", "smoke-android", "publish-release"):
             steps = jobs[job_name]["steps"]
             checkout_steps = [s for s in steps if str(s.get("uses", "")).startswith("actions/checkout@")]
             self.assertTrue(checkout_steps, f"{job_name} must checkout repository")
@@ -102,6 +103,35 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
             self.assertIn("github.event.workflow_run.event == 'push'", cond, name)
             self.assertIn("github.event.workflow_run.head_repository.full_name == github.repository", cond, name)
 
+    def test_apk_is_launched_before_it_is_published(self) -> None:
+        jobs = self.release["jobs"]
+        self.assertIn("smoke-android", jobs["publish-release"]["needs"])
+        self.assertIn("smoke-android", jobs["notify-failure"]["needs"])
+        smoke = jobs["smoke-android"]
+        self.assertEqual(smoke["if"], jobs["build-android"]["if"], "a skipped launch check would skip publishing")
+        emulator = next(s for s in smoke["steps"] if "android-emulator-runner" in str(s.get("uses", "")))
+        self.assertRegex(emulator["uses"], r"@[0-9a-f]{40}$", "third-party action must be pinned to a commit")
+        self.assertIn("scripts/android-smoke.sh", emulator["with"]["script"])
+        self.assertNotIn("secrets.", str(smoke), "the APK under test must not run next to secrets")
+
+    def test_release_signer_is_pinned(self) -> None:
+        # Another key means every user has to uninstall the app before updating.
+        smoke = self.release["jobs"]["smoke-android"]
+        self.assertRegex(smoke["env"]["RELEASE_SIGNER_SHA256"], r"^[0-9a-f]{64}$")
+        app = json.loads((ROOT / "apps/mobile/app.json").read_text(encoding="utf-8"))
+        self.assertEqual(app["expo"]["android"]["package"], "com.anonymous.travelai")
+
+    def test_headings_the_launch_check_waits_for_exist_in_the_app(self) -> None:
+        script = (ROOT / "scripts/android-smoke.sh").read_text(encoding="utf-8")
+        for heading, source in {
+            "Khám phá Việt Nam": "app/(tabs)/explore.tsx",
+            "Khám phá qua hình ảnh": "screens/recognition.tsx",
+            "Hồ sơ của bạn": "app/(tabs)/profile.tsx",
+            "Trang này gặp sự cố": "components/route-error.tsx",
+        }.items():
+            self.assertIn(heading, script)
+            self.assertIn(heading, (ROOT / "apps/mobile/src" / source).read_text(encoding="utf-8"))
+
     def test_only_the_preview_is_published_directly(self) -> None:
         steps = self.release["jobs"]["publish-release"]["steps"]
         run_cmd = next(s for s in steps if s.get("name") == "Create or update GitHub Release")["run"]
@@ -151,6 +181,9 @@ class FailureNotificationContractTest(unittest.TestCase):
 
     def test_release_web_docker_reports_failures(self) -> None:
         self._check(WEB_DOCKER_WF)
+
+    def test_launch_checks_report_failures(self) -> None:
+        self._check(ROOT / ".github" / "workflows" / "launch-checks.yml")
 
     def test_ci_never_reports_pull_request_runs(self) -> None:
         cond = load_yaml(CI_WF)["jobs"]["notify-failure"]["if"]
@@ -211,6 +244,19 @@ class DesktopReleaseContractTest(unittest.TestCase):
     def test_build_matrix_covers_linux_and_windows(self) -> None:
         oses = sorted(item["os"] for item in self.wf["jobs"]["build"]["strategy"]["matrix"]["include"])
         self.assertEqual(oses, ["ubuntu-latest", "windows-latest"])
+
+    def test_packages_are_launched_before_they_are_published(self) -> None:
+        steps = self.wf["jobs"]["build"]["steps"]
+        upload = next(i for i, s in enumerate(steps) if str(s.get("uses", "")).startswith("actions/upload-artifact"))
+        launches = [s for s in steps[:upload] if "apps/desktop/scripts/smoke-" in str(s.get("run", ""))]
+        self.assertEqual({s["if"] for s in launches}, {"matrix.target == 'linux'", "matrix.target == 'win'"})
+        # The same steps run on pull requests, outside CI: the deploy agent only takes commits with a green CI run.
+        checks = load_yaml(ROOT / ".github" / "workflows" / "launch-checks.yml")["jobs"]["desktop"]["steps"]
+        for step in launches:
+            self.assertIn(step, checks)
+        linux = (ROOT / "apps/desktop/scripts/smoke-linux.sh").read_text(encoding="utf-8")
+        installed = next(line for line in linux.splitlines() if "/opt/TravelAI/" in line)
+        self.assertNotIn("--no-sandbox", installed, "users start the installed app with its sandbox")
 
     def test_checksums_come_from_the_publish_job_only(self) -> None:
         jobs = self.wf["jobs"]
@@ -344,6 +390,9 @@ class AutoReleaseContractTest(unittest.TestCase):
 
     def test_concurrent_releases_are_queued_not_cancelled(self) -> None:
         self.assertEqual(self.wf["concurrency"], {"group": "release", "cancel-in-progress": False})
+
+    def test_ci_runs_the_android_launch_check_tests(self) -> None:
+        self.assertIn("scripts/test-android-smoke.sh", CI_WF.read_text(encoding="utf-8"))
 
     def test_ci_runs_the_bump_script_tests(self) -> None:
         cmds = "\n".join(str(s.get("run", "")) for s in load_yaml(CI_WF)["jobs"]["scripts"]["steps"])
