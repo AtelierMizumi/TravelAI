@@ -1,7 +1,6 @@
 import { useLocalSearchParams } from "expo-router";
-import { Text } from "react-native";
 import { BookingForm } from "@/components/booking-form";
-import { ErrorText, Screen, ui } from "@/components/ui";
+import { ErrorText, Screen, ui, ThemedText as Text } from "@/components/ui";
 import { useAuth } from "@/context/auth";
 import { useResource } from "@/hooks/use-resource";
 import type { Booking, Offer } from "@/services/types";

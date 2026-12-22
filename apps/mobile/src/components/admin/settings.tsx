@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
-import { Switch, Text, View } from "react-native";
-import { Card, ErrorText, Field, Nav, ui, useAction } from "@/components/ui";
-import { AdminButton, adminList } from "@/components/admin/list-ui";
+import { Switch, View } from "react-native";
+import { Card, ErrorText, Field, Nav, ui, useAction, ThemedText as Text } from "@/components/ui";
+import { AdminAvatar, AdminButton, adminList } from "@/components/admin/list-ui";
 import { useAuth } from "@/context/auth";
 import { useTheme } from "@/context/theme";
 import { useResource } from "@/hooks/use-resource";
@@ -31,6 +31,6 @@ function SettingsEditor({ settings, reload }: { settings: Settings; reload: () =
       <Card><View style={ui.row}><Ionicons name="shield-checkmark-outline" size={19} color={tokens.accent} /><Text style={adminList.title}>Bảo mật tài khoản</Text></View><Text style={adminList.sub}>Đổi mật khẩu của tài khoản đang đăng nhập tại cài đặt cá nhân.</Text><Nav href="/settings">Mở cài đặt tài khoản</Nav></Card>
       <ErrorText message={action.error} />{saved && <Text style={{ color: tokens.success, fontSize: 13 }}>Đã lưu cấu hình.</Text>}
       <View style={{ alignItems: "flex-start" }}><AdminButton title={action.busy ? "Đang lưu…" : "Lưu thay đổi"} icon="save-outline" tone="primary" disabled={action.busy || !name.trim() || !email.trim()} onPress={() => action.run(async () => { await api("/system-settings", { method: "PUT", body: { ...settings, siteName: name.trim(), adminEmail: email.trim(), maintenanceMode: maintenance, systemNotify: notifications, emailNotify } }); setSaved(true); reload(); })} /></View>
-    </View><View style={{ flexGrow: 1, flexBasis: 220, gap: 16 }}><Card><View style={{ alignItems: "center", gap: 6 }}><View style={[adminList.avatar, { width: 62, height: 62, borderRadius: 22 }]}><Ionicons name="person-outline" size={27} color={tokens.accent} /></View><Text style={adminList.title}>{user?.name || "Quản trị viên"}</Text><Text style={adminList.hint}>Quản trị viên hệ thống</Text></View></Card><Card><View style={ui.row}><Ionicons name="construct-outline" size={19} color={tokens.warning}/><Text style={adminList.title}>Bảo trì</Text></View>{option("Chế độ bảo trì", "Ảnh hưởng đến khả năng truy cập ứng dụng", maintenance, setMaintenance)}</Card></View></View>
+    </View><View style={{ flexGrow: 1, flexBasis: 220, gap: 16 }}><Card><View style={{ alignItems: "center", gap: 6 }}><AdminAvatar style={{ width: 62, height: 62, borderRadius: 22 }}><Ionicons name="person-outline" size={27} color={tokens.accent} /></AdminAvatar><Text style={adminList.title}>{user?.name || "Quản trị viên"}</Text><Text style={adminList.hint}>Quản trị viên hệ thống</Text></View></Card><Card><View style={ui.row}><Ionicons name="construct-outline" size={19} color={tokens.warning}/><Text style={adminList.title}>Bảo trì</Text></View>{option("Chế độ bảo trì", "Ảnh hưởng đến khả năng truy cập ứng dụng", maintenance, setMaintenance)}</Card></View></View>
   </View>;
 }

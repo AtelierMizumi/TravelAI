@@ -14,6 +14,9 @@ import java.util.*;
 @Service
 @Transactional
 public class SessionService {
+    private static final java.util.regex.Pattern EMAIL_PATTERN =
+            java.util.regex.Pattern.compile("^[^@\\s\\p{Cntrl}]+@[^@\\s\\p{Cntrl}]+\\.[^@\\s\\p{Cntrl}]+$");
+
     public record Actor(long id, String role) {
         public boolean admin() { return "ADMIN".equals(role); }
         public void requireAdmin() { if (!admin()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Administrator access required"); }
@@ -25,17 +28,60 @@ public class SessionService {
     public SessionService(UserRepository users, EntityManager em, Clock clock) {
         this.users=users; this.em=em; this.clock=clock;
     }
+
+    public static String normalizeEmail(String raw) {
+        return raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+    }
+
+    public static boolean isValidEmail(String normalizedEmail) {
+        return normalizedEmail != null
+                && !normalizedEmail.isEmpty()
+                && normalizedEmail.length() <= 254
+                && EMAIL_PATTERN.matcher(normalizedEmail).matches();
+    }
+
+    public static String sanitizeDisplayName(String rawName) {
+        String clean = rawName.replaceAll("[\\p{Cntrl}]+", " ").trim();
+        if (clean.isEmpty() || clean.length() > 120) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tên hiển thị phải từ 1 đến 120 ký tự.");
+        }
+        return clean;
+    }
+
+    public static String validateBio(String rawBio) {
+        if (rawBio.length() > 1000) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tiểu sử tối đa 1000 ký tự.");
+        }
+        return rawBio;
+    }
+
+    public static String validateAvatar(String avatar, String existingAvatar) {
+        if (!avatar.isBlank() && !Objects.equals(avatar, existingAvatar)) {
+            if (!avatar.startsWith("data:image/jpeg;base64,") || avatar.length() > 200_000) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ảnh đại diện JPEG vượt giới hạn hoặc không hợp lệ.");
+            }
+            try {
+                byte[] bytes = Base64.getDecoder().decode(avatar.substring("data:image/jpeg;base64,".length()));
+                if (bytes.length < 3 || (bytes[0] & 255) != 255 || (bytes[1] & 255) != 216 || (bytes[2] & 255) != 255) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ảnh đại diện JPEG không hợp lệ.");
+                }
+            } catch (IllegalArgumentException invalid) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ảnh đại diện JPEG không hợp lệ.");
+            }
+        }
+        return avatar;
+    }
+
     public Map<String,Object> register(User request) {
         if (request == null)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Registration payload is required");
-        String email = request.getEmail() == null ? "" : request.getEmail().trim().toLowerCase(Locale.ROOT);
-        if (!email.contains("@") || email.length()>254 || users.findByEmail(email).isPresent())
+        String email = normalizeEmail(request.getEmail());
+        if (!isValidEmail(email) || users.findByEmail(email).isPresent())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid or already registered email");
-        String cleanName = request.getName() == null ? "" : request.getName().replaceAll("[\\p{Cntrl}]+", " ").trim();
-        if (cleanName.length() > 120)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Display name must not exceed 120 characters");
+        String cleanName = request.getName() == null ? "" : sanitizeDisplayName(request.getName());
+        String encodedPassword = PasswordHashes.encode(request.getPassword());
         User user = User.builder().email(email).name(cleanName)
-                .password(PasswordHashes.encode(request.getPassword())).role("USER").status("active").bio("").avatar("").build();
+                .password(encodedPassword).role("USER").status("active").bio("").avatar("").build();
         users.saveAndFlush(user);
         Map<String,Object> result = new LinkedHashMap<>(login(email, request.getPassword()));
         result.put("message", "Register successfully");

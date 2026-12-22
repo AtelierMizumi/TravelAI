@@ -17,6 +17,9 @@ export function HoverFeedback() {
   [data-hover-surface="card"]:hover { background-color: #eff9ff !important; border-color: #69bddd !important; }
       a:not(.hj-root *):not([data-hero-nav="true"] *):hover,
       [role="link"]:not(.hj-root *):not([data-hero-nav="true"] *):hover { color: #05628e !important; text-decoration-line: underline; }
+      html[data-theme="dark"] [data-hover-surface="card"]:hover { background-color: var(--surface-alt) !important; border-color: var(--accent) !important; }
+      html[data-theme="dark"] a:not(.hj-root *):not([data-hero-nav="true"] *):hover,
+      html[data-theme="dark"] [role="link"]:not(.hj-root *):not([data-hero-nav="true"] *):hover { color: var(--accent-hover) !important; }
       button:not(:disabled):not([aria-disabled="true"]):not(.hj-root *):not([data-hero-nav="true"] *):hover,
       [role="button"]:not([aria-disabled="true"]):not(.hj-root *):not([data-hero-nav="true"] *):hover,
       [role="tab"]:not([aria-disabled="true"]):not(.hj-root *):not([data-hero-nav="true"] *):hover {

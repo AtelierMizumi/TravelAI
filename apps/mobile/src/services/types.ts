@@ -306,7 +306,8 @@ export interface MonetizationCatalog {
 export interface MonetizationSummary {
   currentSubscription: UserSubscriptionRecord;
   totalBookingSavedVnd?: number;
-  aiQuota: AiQuotaStatus;
+  /** Missing when the quota lookup is unavailable; pages must still render. */
+  aiQuota?: AiQuotaStatus;
   subscriptionHistory: UserSubscriptionRecord[];
   campaigns: SponsoredCampaign[];
 }

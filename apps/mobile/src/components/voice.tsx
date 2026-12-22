@@ -10,8 +10,8 @@ import {
 } from "expo-audio";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Platform, Text, View } from "react-native";
-import { Action, ErrorText, ui, useAction } from "@/components/ui";
+import { Platform, View } from "react-native";
+import { Action, ErrorText, ui, useAction, ThemedText as Text } from "@/components/ui";
 
 const prefix = "VOICE_V1|";
 export const isVoice = (content: string) => content.startsWith(prefix);

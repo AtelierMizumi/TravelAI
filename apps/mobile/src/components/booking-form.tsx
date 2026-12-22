@@ -4,7 +4,7 @@ import { useRealtime } from "@/hooks/use-realtime";
 import { operationAttempt } from "@/services/attempt";
 import { router } from "expo-router";
 import { useRef, useState } from "react";
-import { StyleSheet, Switch, Text, View } from "react-native";
+import { StyleSheet, Switch, View } from "react-native";
 import {
   Action,
   Card,
@@ -14,6 +14,7 @@ import {
   serviceTime,
   ui,
   useAction,
+  ThemedText as Text,
 } from "@/components/ui";
 import { api, operationKey } from "@/services/api";
 import { useMembership } from "@/context/membership";
