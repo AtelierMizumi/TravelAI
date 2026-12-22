@@ -67,6 +67,14 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
         self.assertTrue(packages, "packages must be set explicitly")
         self.assertNotIn("tools", packages)
 
+    def test_preview_never_builds_code_from_a_pull_request(self) -> None:
+        # The branch filter matches names only: a fork's pull request from a branch called main also passes it,
+        # and this run has the signing keys and a write token.
+        for name in ("prepare", "build-android", "publish-release"):
+            cond = self.release["jobs"][name]["if"]
+            self.assertIn("github.event.workflow_run.event == 'push'", cond, name)
+            self.assertIn("github.event.workflow_run.head_repository.full_name == github.repository", cond, name)
+
     def test_only_the_preview_is_published_directly(self) -> None:
         steps = self.release["jobs"]["publish-release"]["steps"]
         run_cmd = next(s for s in steps if s.get("name") == "Create or update GitHub Release")["run"]

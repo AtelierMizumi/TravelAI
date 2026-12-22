@@ -53,7 +53,7 @@ concurrency:
 jobs:
   prepare:
     name: Compute release version
-    if: inputs.release_tag || github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    if: inputs.release_tag || github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -113,7 +113,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: [prepare]
-    if: needs.prepare.outputs.skip_preview != 'true' && (inputs.release_tag || github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    if: needs.prepare.outputs.skip_preview != 'true' && (inputs.release_tag || github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository))
     outputs:
       apk_name: ${{ steps.package.outputs.apk_name }}
       apk_sha256: ${{ steps.package.outputs.apk_sha256 }}
@@ -252,7 +252,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [prepare, build-android]
-    if: needs.prepare.outputs.skip_preview != 'true' && (inputs.release_tag || github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    if: needs.prepare.outputs.skip_preview != 'true' && (inputs.release_tag || github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository))
     permissions:
       contents: write
     env:
