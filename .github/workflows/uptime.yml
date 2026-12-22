@@ -20,15 +20,32 @@ jobs:
       SITE: ${{ vars.PUBLIC_ORIGIN || 'https://travelai.minhthuan.dev' }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       NOTIFY_WEBHOOK_URL: ${{ secrets.NOTIFY_WEBHOOK_URL }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - uses: actions/checkout@v4
       - name: Check the site
         id: check
-        run: bash scripts/check-uptime.sh "$SITE"
-        continue-on-error: true
-      - name: Report an outage
-        if: steps.check.outcome == 'failure'
-        run: bash scripts/ci-notify.sh "Uptime" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" "$GITHUB_SHA"
+        env:
+          CF_TUNNEL_READ_TOKEN: ${{ secrets.CF_TUNNEL_READ_TOKEN }}
+          CF_ACCOUNT_ID: ${{ vars.CF_ACCOUNT_ID }}
+          CF_TUNNEL_ID: ${{ vars.CF_TUNNEL_ID }}
+        run: |
+          rc=0
+          out="$(bash scripts/check-uptime.sh "$SITE" 2>&1)" || rc=$?
+          echo "$out"
+          case "$rc" in
+            0) echo "state=up" >> "$GITHUB_OUTPUT" ;;
+            2) echo "state=unknown" >> "$GITHUB_OUTPUT"; echo "::warning::$(tail -n 1 <<<"$out")" ;;
+            *) echo "state=down" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - name: Report a new outage
+        if: steps.check.outputs.state == 'down'
+        env:
+          CI_NOTIFY_ONCE: "1"
+        run: bash scripts/ci-notify.sh "Uptime" "$RUN_URL" "$GITHUB_SHA"
+      - name: Close the outage after a recovery
+        if: steps.check.outputs.state == 'up'
+        run: bash scripts/ci-notify.sh --resolve "Uptime" "$RUN_URL"
       - name: Fail the run so it shows red
-        if: steps.check.outcome == 'failure'
+        if: steps.check.outputs.state == 'down'
         run: exit 1
