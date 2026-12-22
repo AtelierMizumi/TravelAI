@@ -1,29 +1,30 @@
 name: Release Web & Multi-Arch Docker
 
 on:
-  push:
-    tags: ["v*"]
+  # Called by release.yml, which owns the tag and the draft. A called workflow sees the caller's event and ref,
+  # so everything below looks at inputs.release_tag first.
+  workflow_call:
+    inputs:
+      release_tag:
+        description: "Existing tag to build; its draft release already exists"
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag name for the release, e.g. v2.2.0"
+        description: "Tag name, e.g. v2.2.0. Files are added to its release, or to a new draft"
         required: true
         type: string
-      draft:
-        description: "Create the release as a draft when it does not exist yet"
-        required: false
-        type: boolean
-        default: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-web-docker-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  group: release-web-docker-${{ inputs.release_tag || inputs.tag }}
   cancel-in-progress: false
 
 env:
-  TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  TAG: ${{ inputs.release_tag || inputs.tag }}
   PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN || 'https://travelai.minhthuan.dev' }}
 
 jobs:
@@ -33,6 +34,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -77,6 +80,8 @@ jobs:
             file: deploy/web/Dockerfile
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.sha }}
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
@@ -116,6 +121,8 @@ jobs:
       GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.sha }}
       - uses: actions/download-artifact@v4
         with:
           pattern: web-bundle-*
@@ -123,15 +130,10 @@ jobs:
           path: dist
       - name: Merge SHA-256 checksums
         run: bash scripts/merge-checksums.sh dist SHA256SUMS-web.txt
-      - name: Upload to release
-        env:
-          TARGET_SHA: ${{ github.sha }}
+      - name: Upload to the release, or to a new draft
         run: |
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            FLAGS=(--generate-notes --target "$TARGET_SHA")
-            if [[ "${{ inputs.draft }}" == "true" ]]; then FLAGS+=(--draft); fi
-            if [[ "$TAG" == *-* ]]; then FLAGS+=(--prerelease); fi
-            gh release create "$TAG" --title "TravelAI ${TAG}" "${FLAGS[@]}"
+            gh release create "$TAG" --draft --title "TravelAI ${TAG}" --generate-notes --target "$(git rev-parse HEAD)"
           fi
           gh release upload "$TAG" dist/* --clobber
 
@@ -140,7 +142,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     needs: [build-web, publish-docker, publish]
-    if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    if: always() && !inputs.release_tag && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     permissions:
       contents: read
       issues: write

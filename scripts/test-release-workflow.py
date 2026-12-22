@@ -27,9 +27,9 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
         self.release = load_yaml(RELEASE_WF)
         self.ci = load_yaml(CI_WF)
 
-    def test_triggers_cover_tags_manual_dispatch_and_main_ci(self) -> None:
+    def test_triggers_cover_release_call_manual_dispatch_and_main_ci(self) -> None:
         triggers = self.release["on"]
-        self.assertIn("push", triggers)
+        self.assertNotIn("push", triggers, "a pushed tag must not publish outside release.yml")
         self.assertIn("workflow_dispatch", triggers)
         self.assertIn("workflow_run", triggers)
 
@@ -67,13 +67,16 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
         self.assertTrue(packages, "packages must be set explicitly")
         self.assertNotIn("tools", packages)
 
-    def test_publish_release_uses_target_sha_for_create_and_edit(self) -> None:
+    def test_only_the_preview_is_published_directly(self) -> None:
         steps = self.release["jobs"]["publish-release"]["steps"]
-        pub_step = next(s for s in steps if s.get("name") == "Create or update GitHub Release")
-        run_cmd = pub_step["run"]
-        self.assertIn("gh release edit \"$TAG\"", run_cmd)
-        self.assertIn("--target \"$TARGET_SHA\"", run_cmd)
-        self.assertEqual(run_cmd.count("--target \"$TARGET_SHA\""), 2)
+        run_cmd = next(s for s in steps if s.get("name") == "Create or update GitHub Release")["run"]
+        preview, versioned = run_cmd.split("# Versioned release", 1)
+        self.assertIn('"$TAG" == "android-preview"', preview)
+        self.assertEqual(preview.count('--target "$TARGET_SHA"'), 2)
+        self.assertIn("gh release upload", versioned)
+        self.assertNotIn("gh release edit", versioned)
+        self.assertNotIn("--latest", run_cmd)
+        self.assertIn("--draft", versioned)
 
     def test_ci_scripts_job_runs_release_workflow_contract_tests(self) -> None:
         steps = self.ci["jobs"]["scripts"]["steps"]
@@ -135,9 +138,9 @@ class DesktopReleaseContractTest(unittest.TestCase):
     def setUp(self) -> None:
         self.wf = load_yaml(DESKTOP_WF)
 
-    def test_triggers_are_tags_and_manual(self) -> None:
+    def test_triggers_are_release_call_and_manual(self) -> None:
         on = self.wf["on"]
-        self.assertEqual(on["push"]["tags"], ["v*"])
+        self.assertNotIn("push", on)
         self.assertIn("workflow_dispatch", on)
 
     def test_build_matrix_covers_linux_and_windows(self) -> None:
@@ -187,24 +190,84 @@ class AutoReleaseContractTest(unittest.TestCase):
         cond = self.jobs["release"]["if"]
         self.assertIn("needs.plan.outputs.release == 'true'", cond)
         self.assertIn("!inputs.dry_run", cond)
+        for name in ("android", "desktop", "web-docker", "promote"):
+            self.assertIn("release", self.jobs[name]["needs"], name)
         self.assertEqual(self.jobs["release"]["needs"], ["plan"])
 
-    def test_release_job_has_only_the_scopes_it_needs(self) -> None:
-        self.assertEqual(self.jobs["release"]["permissions"], {"contents": "write", "actions": "write"})
+    def test_jobs_have_only_the_scopes_they_need(self) -> None:
+        self.assertEqual(self.jobs["release"]["permissions"], {"contents": "write"})
+        self.assertEqual(self.jobs["promote"]["permissions"], {"contents": "write", "packages": "write"})
 
-    def test_release_is_created_at_the_planned_sha_and_builds_start_from_the_tag(self) -> None:
+    def test_release_starts_as_a_draft_on_the_planned_commit(self) -> None:
         run = self._run("release")
-        self.assertIn('--target "$SHA"', run)
-        self.assertIn("gh workflow run release-android.yml", run)
-        self.assertIn("gh workflow run release-desktop.yml", run)
-        self.assertIn("gh workflow run release-web-docker.yml", run)
-        self.assertEqual(run.count('--ref "$TAG"'), 3)
+        self.assertIn("git/refs", run, "a draft does not create its tag")
+        self.assertIn("sha=${SHA}", run)
+        self.assertIn("--draft", run)
+        self.assertNotIn("gh workflow run", run)
+
+    def test_platforms_are_built_from_the_new_tag(self) -> None:
+        files = {"android": "release-android.yml", "desktop": "release-desktop.yml", "web-docker": "release-web-docker.yml"}
+        for name, file in files.items():
+            job = self.jobs[name]
+            self.assertEqual(job["uses"], f"./.github/workflows/{file}")
+            self.assertEqual(job["with"]["release_tag"], "${{ needs.plan.outputs.tag }}")
+            self.assertEqual(job["secrets"], "inherit")
+
+    def test_callers_grant_every_scope_the_called_jobs_ask_for(self) -> None:
+        # GitHub refuses to start the run when a called job asks for more than its caller grants.
+        rank = {"none": 0, "read": 1, "write": 2}
+        for name in ("android", "desktop", "web-docker"):
+            called = load_yaml(ROOT / self.jobs[name]["uses"])
+            granted = self.jobs[name]["permissions"]
+            for scopes in [called["permissions"], *(j.get("permissions", {}) for j in called["jobs"].values())]:
+                for scope, level in scopes.items():
+                    self.assertGreaterEqual(rank[granted.get(scope, "none")], rank[level], f"{name}: {scope}")
+
+    def test_called_workflows_check_out_the_release_tag(self) -> None:
+        # A called workflow sees the caller's event and ref, so the default checkout is the wrong commit.
+        for path in (RELEASE_WF, DESKTOP_WF, WEB_DOCKER_WF):
+            wf = load_yaml(path)
+            self.assertTrue(wf["on"]["workflow_call"]["inputs"]["release_tag"]["required"], path.name)
+            self.assertIn("inputs.release_tag", str(wf["concurrency"]["group"]), path.name)
+            for name, job in wf["jobs"].items():
+                if name == "notify-failure":
+                    self.assertIn("!inputs.release_tag", job["if"], f"{path.name}: the caller reports")
+                    continue
+                for step in job["steps"]:
+                    if str(step.get("uses", "")).startswith("actions/checkout@"):
+                        self.assertIn("inputs.release_tag", str(step.get("with", {}).get("ref", "")), f"{path.name}:{name}")
+
+    def test_called_workflows_never_create_a_public_release(self) -> None:
+        for path in (DESKTOP_WF, WEB_DOCKER_WF):
+            run = " ".join(str(s.get("run", "")) for s in load_yaml(path)["jobs"]["publish"]["steps"])
+            self.assertIn("--draft", run, path.name)
+            self.assertNotIn("inputs.draft", path.read_text(encoding="utf-8"), path.name)
+
+    def test_release_is_promoted_only_after_every_platform(self) -> None:
+        job = self.jobs["promote"]
+        self.assertEqual(sorted(job["needs"]), ["android", "desktop", "plan", "release", "web-docker"])
+        self.assertNotIn("if", job, "the default condition requires every platform to succeed")
+        run = self._run("promote")
+        self.assertLess(run.index("scripts/verify-release-assets.sh"), run.index("--draft=false"))
+        self.assertIn("linux/arm64", run)
+        self.assertIn(":latest", run)
 
     def test_debug_signed_apk_is_never_a_stable_release(self) -> None:
         run = self._run("release")
-        self.assertIn("--prerelease", run)
-        self.assertIn("allow_debug_signing", run)
+        self.assertIn("prerelease=true", run)
         self.assertIn("ANDROID_KEYSTORE_BASE64", str(self.jobs["release"]["env"]["HAS_KEYSTORE"]))
+        self.assertIn("debug_signing", self.jobs["android"]["with"]["allow_debug_signing"])
+        self.assertIn("--prerelease", self._run("promote"))
+        steps = load_yaml(RELEASE_WF)["jobs"]["build-android"]["steps"]
+        signing = next(s for s in steps if s.get("id") == "signing")
+        self.assertIn('"$IS_PREVIEW" == "true"', signing["run"])
+        self.assertIn("!inputs.release_tag", str(signing["env"]["IS_PREVIEW"]))
+
+    def test_release_candidate_can_be_requested_and_does_not_block_the_final(self) -> None:
+        self.assertIn("version", self.wf["on"]["workflow_dispatch"]["inputs"])
+        run = self._run("plan")
+        self.assertIn("compute-release-version.sh custom", run)
+        self.assertIn("""--points-at "$SHA" | grep -qE '^v[0-9]+\\.[0-9]+\\.[0-9]+$'""", run)
 
     def test_concurrent_releases_are_queued_not_cancelled(self) -> None:
         self.assertEqual(self.wf["concurrency"], {"group": "release", "cancel-in-progress": False})
@@ -212,6 +275,7 @@ class AutoReleaseContractTest(unittest.TestCase):
     def test_ci_runs_the_bump_script_tests(self) -> None:
         cmds = "\n".join(str(s.get("run", "")) for s in load_yaml(CI_WF)["jobs"]["scripts"]["steps"])
         self.assertIn("scripts/test-next-release-bump.sh", cmds)
+        self.assertIn("scripts/test-verify-release-assets.sh", cmds)
 
     def test_android_dispatch_guard_allows_a_tag_on_the_built_commit(self) -> None:
         steps = load_yaml(RELEASE_WF)["jobs"]["prepare"]["steps"]
@@ -234,7 +298,7 @@ class WebAndMultiArchDockerReleaseContractTest(unittest.TestCase):
 
     def test_triggers_and_failure_notification(self) -> None:
         on = self.wf["on"]
-        self.assertEqual(on["push"]["tags"], ["v*"])
+        self.assertNotIn("push", on)
         self.assertIn("workflow_dispatch", on)
         self.assertIn("notify-failure", self.wf["jobs"])
 

@@ -1,8 +1,11 @@
 name: Release
 
 # Automatic SemVer release. The next version comes from Conventional Commits since the
-# latest vX.Y.Z tag (scripts/next-release-bump.sh); nothing is committed back to main
+# latest stable vX.Y.Z tag (scripts/next-release-bump.sh); nothing is committed back to main
 # (it needs a pull request), the version lives in the tag and is injected at build time.
+#
+# Order: tag and draft -> build every platform -> check files and images -> publish. If anything fails the
+# release stays a draft: "Re-run failed jobs" continues with the same tag.
 #
 # Automatic runs are opt-in: set the repository variable AUTO_RELEASE=true.
 # Manual runs (Actions -> Release -> Run workflow) always work and default to a dry run.
@@ -19,6 +22,10 @@ on:
         type: choice
         default: auto
         options: [auto, patch, minor, major]
+      version:
+        description: "Exact version instead of a bump, e.g. 2.3.0-rc.1 for a release candidate"
+        type: string
+        default: ""
       dry_run:
         description: "Only report the version that would be released"
         type: boolean
@@ -57,6 +64,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           REQUESTED: ${{ inputs.bump || 'auto' }}
+          EXACT: ${{ inputs.version }}
         run: |
           SHA="$(git rev-parse HEAD)"
           echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
@@ -66,13 +74,24 @@ jobs:
             echo "release=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if [[ -n "$(git tag --points-at "$SHA" 'v[0-9]*')" ]]; then
+          # Only a stable tag counts: a tested release candidate becomes the final release on the same commit.
+          if git tag --points-at "$SHA" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
             echo "::notice::${SHA::7} already has a release tag."
             echo "release=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           PREV="$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)"
+          if [[ -n "$EXACT" ]]; then
+            if git rev-parse -q --verify "refs/tags/v${EXACT#v}" >/dev/null; then
+              echo "::error::Tag v${EXACT#v} already exists; pick the next number."
+              exit 1
+            fi
+            BASE_TAG="$PREV" bash scripts/compute-release-version.sh custom "$EXACT" >> "$GITHUB_OUTPUT"
+            echo "bump=custom" >> "$GITHUB_OUTPUT"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [[ "$REQUESTED" == "auto" ]]; then
             BUMP="$(bash scripts/next-release-bump.sh "$PREV" "$SHA")"
           else
@@ -106,58 +125,146 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   release:
-    name: Tag, publish and start the builds
+    name: Create the tag and a draft release
     needs: [plan]
     if: needs.plan.outputs.release == 'true' && (github.event_name != 'workflow_dispatch' || !inputs.dry_run)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
-      actions: write
+    outputs:
+      prerelease: ${{ steps.kind.outputs.prerelease }}
+      debug_signing: ${{ steps.kind.outputs.debug_signing }}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
       TAG: ${{ needs.plan.outputs.tag }}
-      VERSION: ${{ needs.plan.outputs.version }}
       PREV: ${{ needs.plan.outputs.previous_tag }}
       SHA: ${{ needs.plan.outputs.sha }}
       HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
-      - name: Create the GitHub release (this creates the tag)
+      - name: Stable or pre-release
+        id: kind
         run: |
           # Without the Android keystore the APK is debug signed: never present it as a stable release.
-          FLAGS=()
-          if [[ "$HAS_KEYSTORE" != "true" ]]; then FLAGS+=(--prerelease); fi
+          if [[ "$HAS_KEYSTORE" == "true" ]]; then echo "debug_signing=false"; else echo "debug_signing=true"; fi >> "$GITHUB_OUTPUT"
+          if [[ "$TAG" == *-* || "$HAS_KEYSTORE" != "true" ]]; then echo "prerelease=true"; else echo "prerelease=false"; fi >> "$GITHUB_OUTPUT"
 
+      - name: Create the tag
+        run: |
+          # A draft release does not create its tag, and the builds check the tag out. Safe to re-run.
+          if FOUND="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --jq .object.sha 2>/dev/null)"; then
+            [[ "$FOUND" == "$SHA" ]] || { echo "::error::Tag ${TAG} already points at ${FOUND}"; exit 1; }
+          else
+            gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f "ref=refs/tags/${TAG}" -f "sha=${SHA}" --jq .ref
+          fi
+
+      - name: Create the draft release
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then exit 0; fi
           NOTES_ARGS=(-f "tag_name=${TAG}" -f "target_commitish=${SHA}")
           if [[ -n "$PREV" ]]; then NOTES_ARGS+=(-f "previous_tag_name=${PREV}"); fi
           gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" "${NOTES_ARGS[@]}" --jq .body > notes.md
           {
             echo
             echo "---"
-            echo "Binaries (Android APK/AAB, Web SPA bundle, Linux/Windows desktop, and Multi-Arch GHCR Docker images)"
-            echo "and their SHA-256 files are attached by the platform release workflows started for this tag."
+            echo "Files: Android APK and AAB, Windows installer and zip, Linux AppImage and deb, web bundle."
+            echo "Verify them with the three SHA256SUMS files. Images: \`ghcr.io/ateliermizumi/travelai-{backend,ai,web}:${TAG}\` (amd64, arm64)."
+            echo "Windows builds are not code signed, so SmartScreen will warn."
           } >> notes.md
+          gh release create "$TAG" --draft --verify-tag --title "TravelAI ${TAG}" --notes-file notes.md
 
-          gh release create "$TAG" --target "$SHA" --title "TravelAI ${TAG}" --notes-file notes.md "${FLAGS[@]}"
+  android:
+    name: Android
+    needs: [plan, release]
+    uses: ./.github/workflows/release-android.yml
+    with:
+      release_tag: ${{ needs.plan.outputs.tag }}
+      allow_debug_signing: ${{ needs.release.outputs.debug_signing == 'true' }}
+    secrets: inherit
+    permissions:
+      contents: write
+      issues: write
 
-      - name: Start the binary builds from the tag
+  desktop:
+    name: Desktop
+    needs: [plan, release]
+    uses: ./.github/workflows/release-desktop.yml
+    with:
+      release_tag: ${{ needs.plan.outputs.tag }}
+    secrets: inherit
+    permissions:
+      contents: write
+      issues: write
+
+  web-docker:
+    name: Web and Docker
+    needs: [plan, release]
+    uses: ./.github/workflows/release-web-docker.yml
+    with:
+      release_tag: ${{ needs.plan.outputs.tag }}
+    secrets: inherit
+    permissions:
+      contents: write
+      issues: write
+      packages: write
+
+  promote:
+    name: Verify and publish
+    needs: [plan, release, android, desktop, web-docker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.plan.outputs.tag }}
+      PRERELEASE: ${{ needs.release.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ format('refs/tags/{0}', needs.plan.outputs.tag) }}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Every file is attached
         run: |
-          # A release created with GITHUB_TOKEN does not fire the tag-push workflows, so start them explicitly.
-          DEBUG=false
-          if [[ "$HAS_KEYSTORE" != "true" ]]; then DEBUG=true; fi
-          gh workflow run release-android.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" \
-            -f bump=custom -f "custom_version=${VERSION}" -f "prerelease=${DEBUG}" -f "allow_debug_signing=${DEBUG}"
-          gh workflow run release-desktop.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" \
-            -f "tag=${TAG}" -f draft=false
-          gh workflow run release-web-docker.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" \
-            -f "tag=${TAG}" -f draft=false
+          gh release view "$TAG" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/assets.txt"
+          bash scripts/verify-release-assets.sh "$TAG" "$RUNNER_TEMP/assets.txt"
+      - name: Every image exists for both CPUs
+        run: |
+          for image in backend ai web; do
+            ref="ghcr.io/ateliermizumi/travelai-${image}:${TAG}"
+            manifest="$(docker buildx imagetools inspect "$ref")"
+            for platform in linux/amd64 linux/arm64; do
+              grep -q "$platform" <<<"$manifest" || { echo "::error::$ref has no $platform image"; exit 1; }
+            done
+          done
+      - name: Move the latest image tags
+        if: needs.release.outputs.prerelease != 'true'
+        run: |
+          for image in backend ai web; do
+            repo="ghcr.io/ateliermizumi/travelai-${image}"
+            docker buildx imagetools create -t "${repo}:latest" "${repo}:${TAG}"
+          done
+      - name: Publish the release
+        run: |
+          if [[ "$PRERELEASE" == "true" ]]; then
+            gh release edit "$TAG" --draft=false --prerelease
+          else
+            gh release edit "$TAG" --draft=false --latest
+          fi
 
   notify-failure:
     name: Report failure
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [plan, release]
+    needs: [plan, release, android, desktop, web-docker, promote]
     if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     permissions:
       contents: read
