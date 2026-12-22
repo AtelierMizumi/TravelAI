@@ -23,7 +23,7 @@ export const DEFAULT_HOME_SLIDES: Banner3DSlide[] = [
     imageUrl: "/images/journey/02-ba-na-clouds.jpg",
     ctaLabel: "Đặt tour ngay",
     targetUrl: "/booking/tours",
-    accent: "#B55028",
+    accent: "#A64822",
   },
   {
     id: "featured-halong",

@@ -144,6 +144,13 @@
   background:var(--scrim-photo);
   transition:background 300ms ease;
 }
+/* A destination page may show any catalogue photo, bright ones included, behind its text. */
+.hj-root--page .hj-shade{
+  background:
+    radial-gradient(ellipse 46% 44% at 50% 52%,rgba(12,14,16,.5),transparent 100%),
+    linear-gradient(rgba(12,14,16,.38),rgba(12,14,16,.38)),
+    var(--scrim-photo);
+}
 .hj-hero-bottom-fade{
   position:absolute;left:0;right:0;bottom:0;
   height:clamp(180px, 28vh, 300px);

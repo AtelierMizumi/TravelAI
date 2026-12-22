@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { toNativeImageUri } from '../src/hero-journey/native-image-uri.js';
+import { nativeImageHeaders, toNativeImageUri } from '../src/hero-journey/native-image-uri.js';
 
 const ORIGIN = 'https://travelai.minhthuan.dev';
 
@@ -9,6 +9,16 @@ test('site-relative path is made absolute on the web origin', () => {
     toNativeImageUri('/images/hero-journey/HoiAn/banhMi.jpg', ORIGIN),
     'https://travelai.minhthuan.dev/images/hero-journey/HoiAn/banhMi.jpg',
   );
+});
+
+test('Wikimedia photos are requested under the app name', () => {
+  // Wikimedia answers 403 to a generic client such as Android's okhttp.
+  for (const host of ['thumb.wikimedia.org', 'upload.wikimedia.org']) {
+    assert.match(nativeImageHeaders(`https://${host}/a.jpg`, ORIGIN)['User-Agent'], /^TravelAI\/[\d.]+ \(https:\/\/travelai\.minhthuan\.dev/);
+  }
+  assert.equal(nativeImageHeaders('https://travelai.minhthuan.dev/media/a.jpg', ORIGIN), undefined);
+  assert.equal(nativeImageHeaders('https://wikimedia.org.evil.test/a.jpg', ORIGIN), undefined);
+  assert.equal(nativeImageHeaders('data:image/png;base64,AAAA', ORIGIN), undefined);
 });
 
 test('trailing slash on origin does not double up', () => {

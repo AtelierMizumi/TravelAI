@@ -8,7 +8,7 @@ import type { Place } from "@/services/types";
 import * as Linking from "expo-linking";
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Platform,
@@ -22,11 +22,13 @@ import {
 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useTheme } from "@/context/theme";
 import { CapturePhoto } from "@/components/capture-photo";
 import { LiveScan } from "@/components/live-scan";
 import { createRecognitionSession, type RecognitionResult } from "@/services/recognition";
 import { searchPlaces } from "@/services/place-search";
 import { suggestedPlaceQuery } from "@/services/suggestion";
+import type { TravelThemeTokens } from "@/services/theme-tokens";
 import { prepareWebImage } from "@/services/webImage";
 
 async function prepareNativeImage(asset: { uri: string; width: number; height: number }): Promise<string> {
@@ -41,6 +43,8 @@ async function prepareNativeImage(asset: { uri: string; width: number; height: n
 
 export default function RecognitionScreen() {
   const insets = useSafeAreaInsets();
+  const { tokens } = useTheme();
+  const styles = useMemo(() => makeStyles(tokens), [tokens]);
   const [uri, setUri] = useState<string | null>(null);
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -178,22 +182,18 @@ export default function RecognitionScreen() {
     >
       <MotionEntry section="detection-intro"><View style={styles.hero}>
         <View style={styles.heroIcon}>
-          <Ionicons name="sparkles" size={28} color="#087fba" />
+          <Ionicons name="sparkles" size={28} color={tokens.accent} />
         </View>
-        <View
-
-        >
-          <Text style={styles.heading}>
-            Khám phá qua hình ảnh
-          </Text>
-        </View>
+        <Text style={styles.heading}>
+          Khám phá qua hình ảnh
+        </Text>
         <Text style={styles.body}>
           Một bức ảnh có thể mở ra cả hành trình. Chọn ảnh hoặc chụp một địa
           điểm để TravelAI giúp bạn khám phá.
         </Text>
       </View>
       </MotionEntry><MotionEntry section="detection-upload"><View style={styles.upload}>
-        <Ionicons name="images-outline" size={36} color="#087fba" />
+        <Ionicons name="images-outline" size={36} color={tokens.accent} />
         <Text style={styles.title}>Bắt đầu với một bức ảnh</Text>
         <Text style={styles.helper}>
           Ảnh địa danh, thiên nhiên, món ăn hoặc vật phẩm văn hóa
@@ -205,7 +205,7 @@ export default function RecognitionScreen() {
             disabled={busy}
             onPress={() => chooseImage()}
           >
-            <Ionicons name="image-outline" size={20} color="#fff" />
+            <Ionicons name="image-outline" size={20} color={tokens.onAccent} />
             <Text style={styles.primaryText}>Chọn ảnh từ thiết bị</Text>
           </Pressable>
           <Pressable
@@ -214,7 +214,7 @@ export default function RecognitionScreen() {
             disabled={busy}
             onPress={() => { setShowLiveScan(false); setShowCamera(true); }}
           >
-            <Ionicons name="camera-outline" size={20} color="#087fba" />
+            <Ionicons name="camera-outline" size={20} color={tokens.accent} />
             <Text style={styles.secondaryText}>Mở camera chụp ngay</Text>
           </Pressable>
         </View>
@@ -232,6 +232,7 @@ export default function RecognitionScreen() {
         <View style={styles.permission}>
           <Switch
             value={consent}
+            trackColor={{ false: tokens.border, true: tokens.accent }}
             onValueChange={changeConsent}
             accessibilityLabel="Đồng ý gửi ảnh đến Google Cloud Vision"
           />
@@ -250,10 +251,10 @@ export default function RecognitionScreen() {
         disabled={!uri || !consent || busy}
         onPress={recognize}
       >
-        <Ionicons name="sparkles-outline" size={20} color="#fff" />
+        <Ionicons name="sparkles-outline" size={20} color={tokens.onAccent} />
         <Text style={styles.primaryText}>Phân tích hình ảnh</Text>
       </Pressable>
-      {busy && <ActivityIndicator accessibilityLabel="Đang xử lý ảnh" />}
+      {busy && <ActivityIndicator color={tokens.accent} accessibilityLabel="Đang xử lý ảnh" />}
       {!!error && (
         <Text accessibilityRole="alert" style={styles.error}>
           {error}
@@ -316,8 +317,8 @@ export default function RecognitionScreen() {
           {manualOpen && (
             <View style={styles.picker}>
               <Text style={styles.body}>Tìm và chọn đúng địa điểm trong danh mục để xem tour, khách sạn cùng tỉnh.</Text>
-              <TextInput accessibilityLabel="Tên địa điểm hoặc tỉnh thành" value={placeQuery} onChangeText={(text) => { setPlaceQuery(text); setSelectedPlace(null); }} placeholder="Ví dụ: Chợ Bến Thành" style={styles.input} />
-              {placesBusy && <ActivityIndicator accessibilityLabel="Đang tải danh mục địa điểm" />}
+              <TextInput accessibilityLabel="Tên địa điểm hoặc tỉnh thành" value={placeQuery} onChangeText={(text) => { setPlaceQuery(text); setSelectedPlace(null); }} placeholder="Ví dụ: Chợ Bến Thành" placeholderTextColor={tokens.muted} style={styles.input} />
+              {placesBusy && <ActivityIndicator color={tokens.accent} accessibilityLabel="Đang tải danh mục địa điểm" />}
               {!!placeError && <Text accessibilityRole="alert" style={styles.error}>{placeError}</Text>}
               {places && placeQuery.trim().length >= 2 && searchPlaces(places, placeQuery).length === 0 && <Text style={styles.body}>Chưa tìm thấy địa điểm trong danh mục. Hãy thử tên khác.</Text>}
               {places && searchPlaces(places, placeQuery).map((place) => (
@@ -336,7 +337,7 @@ export default function RecognitionScreen() {
         style={styles.secondary}
         onPress={() => setShowLiveScan(!showLiveScan)}
       >
-        <Ionicons name="scan-outline" size={20} color="#087fba" />
+        <Ionicons name="scan-outline" size={20} color={tokens.accent} />
         <Text style={styles.secondaryText}>
           {showLiveScan ? "Đóng quét camera" : "Quét camera trực tiếp"}
         </Text>
@@ -346,13 +347,13 @@ export default function RecognitionScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (t: TravelThemeTokens) => StyleSheet.create({
   hero: { gap: 12, paddingVertical: 12 },
   heroIcon: {
     width: 56,
     height: 56,
     borderRadius: 18,
-    backgroundColor: "#e4ecdc",
+    backgroundColor: t.accentSoft,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -362,11 +363,11 @@ const styles = StyleSheet.create({
     padding: 32,
     borderWidth: 1.5,
     borderStyle: "dashed",
-    borderColor: "#a4baa0",
+    borderColor: t.border,
     borderRadius: 24,
-    backgroundColor: "#fff",
+    backgroundColor: t.surface,
   },
-  helper: { color: "#788475", textAlign: "center", lineHeight: 21 },
+  helper: { color: t.muted, textAlign: "center", lineHeight: 21 },
   primary: {
     minHeight: 52,
     borderRadius: 14,
@@ -375,9 +376,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 9,
-    backgroundColor: "#087fba",
+    backgroundColor: t.accent,
   },
-  primaryText: { color: "#fff", fontWeight: "800", fontSize: 15 },
+  primaryText: { color: t.onAccent, fontWeight: "800", fontSize: 15 },
   secondary: {
     minHeight: 52,
     borderRadius: 14,
@@ -386,10 +387,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 9,
-    backgroundColor: "#edf2e6",
+    backgroundColor: t.surfaceAlt,
   },
-  secondaryText: { color: "#087fba", fontWeight: "700", fontSize: 15 },
-  screen: { flex: 1, backgroundColor: "#f2f8fc" },
+  secondaryText: { color: t.accent, fontWeight: "700", fontSize: 15 },
+  screen: { flex: 1, backgroundColor: t.bg },
   content: {
     paddingHorizontal: 24,
     gap: 20,
@@ -397,9 +398,9 @@ const styles = StyleSheet.create({
     width: "100%",
     alignSelf: "center",
   },
-  heading: { fontSize: 28, fontWeight: "700", color: "#103c5b" },
-  title: { fontSize: 22, fontWeight: "600", color: "#103c5b" },
-  body: { fontSize: 16, lineHeight: 25, color: "#475569" },
+  heading: { fontSize: 28, fontWeight: "700", color: t.ink },
+  title: { fontSize: 22, fontWeight: "600", color: t.ink },
+  body: { fontSize: 16, lineHeight: 25, color: t.inkMuted },
   actions: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -410,15 +411,15 @@ const styles = StyleSheet.create({
     width: "100%",
     height: 280,
     borderRadius: 16,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: t.surfaceAlt,
   },
   permission: { flexDirection: "row", alignItems: "center", gap: 12 },
-  permissionText: { flex: 1, color: "#475569", lineHeight: 23 },
-  result: { padding: 20, backgroundColor: "#fff", borderRadius: 16, gap: 12 },
+  permissionText: { flex: 1, color: t.inkMuted, lineHeight: 23 },
+  result: { padding: 20, backgroundColor: t.surface, borderRadius: 16, gap: 12 },
   picker: { gap: 10, paddingTop: 8 },
-  input: { borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 12, padding: 12, color: "#103c5b", backgroundColor: "#fff" },
-  placeOption: { padding: 12, borderRadius: 12, backgroundColor: "#f1f5f9" },
-  placeSelected: { backgroundColor: "#e0ebce", borderWidth: 1, borderColor: "#087fba" },
-  status: { color: "#075782", fontWeight: "600" },
-  error: { color: "#b91c1c", lineHeight: 24 },
+  input: { borderWidth: 1, borderColor: t.border, borderRadius: 12, padding: 12, color: t.ink, backgroundColor: t.surface },
+  placeOption: { padding: 12, borderRadius: 12, backgroundColor: t.surfaceAlt },
+  placeSelected: { backgroundColor: t.accentSoft, borderWidth: 1, borderColor: t.accent },
+  status: { color: t.accent, fontWeight: "600" },
+  error: { color: t.danger, lineHeight: 24 },
 });

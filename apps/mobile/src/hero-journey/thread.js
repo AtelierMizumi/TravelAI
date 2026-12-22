@@ -1,7 +1,7 @@
 /* =====================================================================
    SỢI CHỈ HÀNH TRÌNH & THUYỀN ĐÈN LỒNG  (tiền tố .hj- + hàm destroy)
    ===================================================================== */
-import { $, $$ } from './utils.js';
+import { $, $$, escapeHtml } from './utils.js';
 
 export function createThread({ root, destinations, onSelect }) {
   const wrap = $('.hj-jrail', root);
@@ -16,9 +16,9 @@ export function createThread({ root, destinations, onSelect }) {
   dotsList.innerHTML = destinations.map((d, i) => `
     <li>
       <button type="button" class="hj-jrail__dot ${i === 0 ? 'is-on' : ''}" data-i="${i}"
-        aria-pressed="${i === 0}" aria-label="Đi tới ${d.key}">
+        aria-pressed="${i === 0}" aria-label="Đi tới ${escapeHtml(d.key)}">
         <span class="hj-jrail__pip" aria-hidden="true"></span>
-        <span class="hj-jrail__lbl">${d.key}</span>
+        <span class="hj-jrail__lbl">${escapeHtml(d.key)}</span>
       </button>
     </li>`).join('');
 

@@ -1,3 +1,4 @@
+import { DARK_TOKENS } from '../src/services/theme-tokens';
 import { expect, test } from '@playwright/test';
 import { syntheticApi } from './fixtures/ux';
 
@@ -66,6 +67,8 @@ test('a long destination name pushes the photo rails down instead of covering th
   expect(await page.evaluate(() => document.querySelector('.hj-journey')!.getBoundingClientRect().bottom - document.querySelector('.hj-right-mobile')!.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(0);
 });
 
+const accentHover = `rgb(${[1, 3, 5].map(at => parseInt(DARK_TOKENS.accentHover.slice(at, at + 2), 16)).join(', ')})`;
+
 test('hovered cards and links stay readable in dark mode', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('travelai_theme_mode_v1', 'dark'));
   await page.goto('/explore');
@@ -85,5 +88,5 @@ test('hovered cards and links stay readable in dark mode', async ({ page }) => {
   const link = page.getByRole('link', { name: 'Khám phá', exact: true }).first();
   const hoverColor = () => link.evaluate(el => getComputedStyle(el).color);
   await link.hover();
-  await expect.poll(hoverColor).toBe('rgb(236, 141, 100)');
+  await expect.poll(hoverColor).toBe(accentHover);
 });

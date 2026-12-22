@@ -8,20 +8,12 @@
    - "Xem tour"             -> /booking/tours?dest=...
    - "Xem khách sạn"        -> /booking/hotels?dest=...
    ===================================================================== */
-import { wait } from './utils.js';
+import { wait, escapeHtml } from './utils.js';
 import { applyImageSource } from './images.js';
 
 function formatVnd(amount) {
   if (typeof amount !== 'number' || !Number.isFinite(amount)) return '';
   return `${Math.round(amount).toLocaleString('vi-VN')}₫`;
-}
-
-function escapeHtml(value) {
-  return String(value || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }
 
 export function createDetail({
