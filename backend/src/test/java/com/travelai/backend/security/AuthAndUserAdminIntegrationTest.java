@@ -225,7 +225,9 @@ class AuthAndUserAdminIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of("name", "X".repeat(121)))))
                 .andExpect(status().isBadRequest())
-                .andExpect(problemJson());
+                .andExpect(problemJson())
+                // The app shows `message` to the traveler as is.
+                .andExpect(jsonPath("$.message").value("Tên hiển thị phải từ 1 đến 120 ký tự."));
 
         // Valid name paired with oversized bio or malformed JPEG avatar must not partially mutate DB state.
         mvc.perform(put("/api/auth/profile/" + member.getId())
