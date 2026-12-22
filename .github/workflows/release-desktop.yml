@@ -73,6 +73,27 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npx electron-builder --${{ matrix.target }} --publish never -c.extraMetadata.version="${TAG#v}"
+      - name: Install and launch the Linux packages
+        if: matrix.target == 'linux'
+        working-directory: apps/desktop
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb ./out/*.deb
+          xvfb-run -a node scripts/smoke-packaged.mjs /opt/TravelAI/travelai-desktop --no-sandbox
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a node scripts/smoke-packaged.mjs "$(ls "$PWD"/out/*.AppImage)" --no-sandbox
+      - name: Install and launch the Windows packages
+        if: matrix.target == 'win'
+        working-directory: apps/desktop
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'travelai-installed'
+          $setup = Start-Process (Get-Item out/*.exe).FullName -ArgumentList '/S', "/D=$dir" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The installer ended with code $($setup.ExitCode)" }
+          node scripts/smoke-packaged.mjs "$dir/TravelAI.exe"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Expand-Archive (Get-Item out/*.zip).FullName "$env:RUNNER_TEMP/travelai-zip"
+          node scripts/smoke-packaged.mjs "$env:RUNNER_TEMP/travelai-zip/TravelAI.exe"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.target }}
