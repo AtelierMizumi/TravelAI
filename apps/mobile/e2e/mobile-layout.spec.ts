@@ -3,7 +3,7 @@ import { syntheticApi } from './fixtures/ux';
 
 test.beforeEach(async ({ page }) => { await syntheticApi(page); });
 
-for (const [width, height] of [[360, 800], [390, 844], [412, 915]]) {
+for (const [width, height] of [[360, 640], [375, 667], [360, 800], [390, 844], [412, 915]]) {
   for (const user of ['guest', 'signed in']) {
     test(`home hero text never touches the photo rails at ${width}x${height} (${user})`, async ({ page }) => {
       if (user !== 'guest') await page.addInitScript(() => localStorage.setItem('travelai_token', 'synthetic-layout'));
@@ -23,6 +23,16 @@ for (const [width, height] of [[360, 800], [390, 844], [412, 915]]) {
         for (const frame of [page.locator('.hj-left-mobile .hj-mframe').first(), page.locator('.hj-right-mobile .hj-mframe').first()]) {
           expect((await frame.boundingBox())!.height, name).toBeGreaterThanOrEqual(110);
         }
+        // Captions are shown whole, inside their frame.
+        expect(await page.locator('.hj-mrail .hj-mframe').evaluateAll(frames => frames.filter(frame => {
+          const caption = frame.querySelector<HTMLElement>('.hj-mframe__cap')!;
+          return caption.clientHeight < 13 || caption.offsetTop + caption.offsetHeight > frame.clientHeight;
+        }).map(frame => frame.textContent)), name).toEqual([]);
+        // Photos stay above the caption of the next rail and above the end of the hero.
+        expect(await page.evaluate(() => {
+          const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+          return box('.hj-left-mobile .hj-mframe img').bottom <= box('.hj-right-mobile').top && box('.hj-right-mobile .hj-mframe').bottom <= box('.hj-journey').bottom;
+        }), name).toBe(true);
       }
     });
   }
@@ -51,6 +61,7 @@ test('a long destination name pushes the photo rails down instead of covering th
   await page.waitForTimeout(1200);
   const gap = await page.evaluate(() => document.querySelector('.hj-mrail-group__lbl')!.getBoundingClientRect().top - document.querySelector('.hj-line')!.getBoundingClientRect().bottom);
   expect(gap).toBeGreaterThanOrEqual(8);
+  expect(await page.evaluate(() => document.querySelector('.hj-journey')!.getBoundingClientRect().bottom - document.querySelector('.hj-right-mobile')!.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(0);
 });
 
 test('hovered cards and links stay readable in dark mode', async ({ page }) => {
@@ -68,4 +79,9 @@ test('hovered cards and links stay readable in dark mode', async ({ page }) => {
     return Math.min(...texts.map(n => { const fg = lum(getComputedStyle(n).color); return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05); }));
   });
   expect(ratio).toBeGreaterThanOrEqual(4.5);
+
+  const link = page.getByRole('link', { name: 'Khám phá', exact: true }).first();
+  const hoverColor = () => link.evaluate(el => getComputedStyle(el).color);
+  await link.hover();
+  await expect.poll(hoverColor).toBe('rgb(236, 141, 100)');
 });

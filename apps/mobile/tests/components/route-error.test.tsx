@@ -12,3 +12,9 @@ test('a crashed page explains itself, hides the error text and can be retried', 
   await fireEvent.press(screen.getByRole('button', { name: 'Thử lại' }));
   expect(retry).toHaveBeenCalledTimes(1);
 });
+
+test('the last-resort page renders without any provider or navigator', async () => {
+  await render(<RouteError error={new Error('shell')} retry={async () => {}} showHome={false} />);
+  expect(screen.getByRole('button', { name: 'Thử lại' })).toBeTruthy();
+  expect(screen.queryByRole('link')).toBeNull();
+});
