@@ -333,9 +333,11 @@ export default function Profile() {
           <View style={{ gap: 6, paddingTop: 4 }}>
             <Text style={[ui.text, { color: tokens.ink }]}>
               AI hôm nay:{" "}
-              {monetization.data
-                ? `${monetization.data.aiQuota.usedToday}/${monetization.data.aiQuota.dailyLimit} lượt miễn phí`
-                : "Giới hạn 10 lượt/ngày"}
+              {!monetization.data
+                ? "Giới hạn 10 lượt/ngày"
+                : monetization.data.aiQuota
+                  ? `${monetization.data.aiQuota.usedToday}/${monetization.data.aiQuota.dailyLimit} lượt miễn phí`
+                  : "Chưa có dữ liệu hạn mức"}
               . Nâng cấp lên TravelAI Plus hoặc Explorer VIP để sở hữu Thẻ Đen, giảm trực tiếp 5%–10% mọi chuyến đi và mở khóa AI VIP Concierge!
             </Text>
             <Nav href="/subscriptions">

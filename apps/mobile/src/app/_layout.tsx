@@ -19,6 +19,7 @@ import {
   router,
   usePathname,
   useSegments,
+  type ErrorBoundaryProps,
   type Href,
 } from "expo-router";
 import { ThemeModeProvider, useTheme } from "@/context/theme";
@@ -38,6 +39,7 @@ import {
 } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "@/context/auth";
 import { MembershipProvider, useMembership } from "@/context/membership";
+import { RouteError, ScreenBoundary } from "@/components/route-error";
 import { Support } from "@/components/support";
 import { Nav, ui } from "@/components/ui";
 import { useRealtime } from "@/hooks/use-realtime";
@@ -537,6 +539,7 @@ function AppShell() {
             }}
           >
             <Stack
+              screenLayout={({ children }) => <ScreenBoundary>{children}</ScreenBoundary>}
               screenOptions={{
                 headerShown: false,
                 contentStyle: { backgroundColor: "transparent" },
@@ -568,6 +571,11 @@ function AppShell() {
       )}
     </View>
   );
+}
+
+// Last resort for a crash in the shell itself, where no navigator is left to go home with.
+export function ErrorBoundary(props: ErrorBoundaryProps) {
+  return <RouteError {...props} showHome={false} />;
 }
 
 export default function RootLayout() {
