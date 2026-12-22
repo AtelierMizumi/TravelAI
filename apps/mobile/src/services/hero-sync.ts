@@ -1,4 +1,5 @@
 import { TRIP } from "../hero-journey/data.js";
+import { readableOnDark } from "./contrast.js";
 import type { CatalogItem, Place } from "./types";
 
 export interface HeroAiQuotaLike {
@@ -302,6 +303,31 @@ function preferLocalAsset(candidateUrl?: string | null, localFallback?: string |
   return clean || "/images/hero-journey/HoiAn/mainHoiAn.jpg";
 }
 
+/** A catalogue place is shown with its own photo; the province picture only stands in when it has none. */
+function placePhoto(place: Pick<Place, "imageUrl">, fallback: string): string {
+  const own = (place.imageUrl || "").trim();
+  return own && !own.startsWith("https://images.unsplash.com/") ? own : fallback;
+}
+
+/** The light theme's night card, the lighter of the two, so the accent also reads on the dark theme's. */
+const NIGHT = "#171412";
+const LANTERN = "#F2B863";
+
+/** Accents label the dark destination card and sit under dark button text; admins may enter any color. */
+function heroAccent(color?: string | null, min?: number): string {
+  return readableOnDark(color, NIGHT, LANTERN, min);
+}
+
+/** On the web the label lies on a photo, so curated accents are as light as those of the home page. */
+const ON_PHOTO = 9;
+
+/** "Lăng Khải Định (Ứng Lăng)" and "Lăng Khải Định" are one landmark; "Sa Pa" and "Thổ cẩm vùng cao Sa Pa" are two. */
+function isSameLandmark(a: string, b: string): boolean {
+  const words = (name: string) => normalizeHeroText(name.replace(/\(.*?\)/g, " ")).split(" ").filter(Boolean);
+  const [short, long] = [words(a), words(b)].sort((x, y) => x.length - y.length);
+  return short.length > 0 && long.length - short.length <= 2 && short.every((word) => long.includes(word));
+}
+
 function buildDishesForDestination(
   province: string,
   key: string,
@@ -464,7 +490,7 @@ export function buildHeroDestinationsFromApi({
           latitude: p.latitude ?? null,
           longitude: p.longitude ?? null,
           name: p.name,
-          img: preferLocalAsset(p.imageUrl, preset.bg),
+          img: placePhoto(p, preset.bg),
           short: (p.description || "").slice(0, 92) || `Khám phá ${p.name}`,
           desc: p.description || `Điểm đến nổi bật tại ${preset.key}.`,
           history: p.description || `Điểm di sản được cập nhật trong danh mục TravelAI.`,
@@ -487,7 +513,7 @@ export function buildHeroDestinationsFromApi({
     return {
       ...preset,
       ink: "#F8FAFC",
-      accent: leadPlace?.heroAccent || preset.accent,
+      accent: heroAccent(leadPlace?.heroAccent || preset.accent),
       line: leadPlace?.heroTagline || preset.line,
       bg: preferLocalAsset(
         !isCatalogLandmarkLead && leadPlace?.imageUrl
@@ -552,7 +578,7 @@ export function buildHeroDestinationsFromApi({
       bg: lead.imageUrl || "/images/landmarks/ho_hoan_kiem.jpg",
       line: lead.heroTagline || lead.description || `Khám phá vẻ đẹp văn hóa và thiên nhiên tại ${provName}.`,
       ink: "#F8FAFC",
-      accent: lead.heroAccent || defaultHeroAccent(extraOffset),
+      accent: heroAccent(lead.heroAccent || defaultHeroAccent(extraOffset)),
       dark: true,
       heroOrder: lead.heroOrder ?? 100 + extraOffset,
       leadPlaceId: lead.id,
@@ -1039,6 +1065,21 @@ export function applySponsoredToDestinations(
   });
 }
 
+/**
+ * The catalogue place behind /destination/<key>: an id, code or name. A province name opens its first place,
+ * except for a curated destination: /destination/hue is Huế itself, not whichever Huế landmark comes first.
+ */
+export function findDestinationPlace(places: Place[], key: string, worlds: { id: string }[] = []): Place | null {
+  const slug = slugifyHero(key);
+  return (
+    places.find(
+      (p) => String(p.id) === key || slugifyHero(p.landmarkCode || "") === slug || slugifyHero(p.name) === slug,
+    ) ||
+    (worlds.some((w) => slugifyHero(w.id) === slug) ? undefined : places.find((p) => slugifyHero(p.province || "") === slug)) ||
+    null
+  );
+}
+
 export function buildSingleDestinationModel({
   idOrSlug,
   place,
@@ -1062,23 +1103,19 @@ export function buildSingleDestinationModel({
 }): HeroDestination {
   const keyText = normalizeHeroText(`${idOrSlug || ""} ${place?.name || ""} ${place?.province || ""}`);
 
-  const matchedWorld =
-    worlds.find((w) => slugifyHero(w.id) === slugifyHero(idOrSlug)) ||
+  const worldFor = (text: string) =>
     worlds.find(
       (w) =>
-        keyText.includes(normalizeHeroText(w.name)) ||
-        keyText.includes(normalizeHeroText(w.province)) ||
-        w.placeKeywords.some((kw) => keyText.includes(normalizeHeroText(kw))),
-    ) ||
-    null;
+        text.includes(normalizeHeroText(w.name)) ||
+        text.includes(normalizeHeroText(w.province)) ||
+        w.placeKeywords.some((kw) => text.includes(normalizeHeroText(kw))),
+    ) || null;
+  const matchedWorld = worlds.find((w) => slugifyHero(w.id) === slugifyHero(idOrSlug)) || worldFor(keyText);
 
+  // Hội An and Đà Nẵng share a province, so the province alone must not pick the curated set.
   const matchedPreset =
-    TRIP.destinations.find((d) => d.slug === slugifyHero(idOrSlug)) ||
-    TRIP.destinations.find(
-      (d) =>
-        keyText.includes(normalizeHeroText(d.key)) ||
-        keyText.includes(normalizeHeroText(d.province)),
-    ) ||
+    TRIP.destinations.find((d) => d.slug === (matchedWorld?.id || slugifyHero(idOrSlug))) ||
+    (matchedWorld ? undefined : TRIP.destinations.find((d) => keyText.includes(normalizeHeroText(d.key)))) ||
     null;
 
   const displayName = place?.name || matchedWorld?.name || matchedPreset?.key || String(idOrSlug || "Điểm đến");
@@ -1087,52 +1124,30 @@ export function buildSingleDestinationModel({
 
   const stageMeta = { province, key: displayName, tourQuery: matchedWorld?.name || displayName };
 
-  // Build landmarks: preserve curated Hero landmarks first when matchedPreset exists,
-  // then fill remaining slots with matching live DB places & world culture items (cap 4).
-  const dbProvincePlaces = [
-    ...(place ? [place] : []),
-    ...allPlaces.filter((p) => p.id !== place?.id && itemMatchesProvince({ province: p.province, name: p.name }, stageMeta)),
-  ];
+  const nearby = allPlaces.filter(
+    (p) =>
+      p.id !== place?.id &&
+      (matchedWorld
+        ? worldFor(normalizeHeroText(`${p.name} ${p.province || ""}`)) === matchedWorld
+        : itemMatchesProvince({ province: p.province, name: p.name }, stageMeta)),
+  );
 
+  // The page's own place first, then the curated landmarks, other catalogue places and culture (at most 4).
   const landmarks: HeroLandmarkItem[] = [];
-  const seenNames = new Set<string>();
-
-  if (matchedPreset?.landmarks?.length) {
-    for (const lm of matchedPreset.landmarks) {
-      if (landmarks.length >= 4) break;
-      const lmNorm = normalizeHeroText(lm.name);
-      const lmIdNorm = normalizeHeroText(lm.id);
-      const dbMatch = dbProvincePlaces.find((p) => {
-        const pNorm = normalizeHeroText(p.name);
-        const pCode = normalizeHeroText(p.landmarkCode);
-        return pNorm === lmNorm || (lmIdNorm && pCode.includes(lmIdNorm));
-      });
-      seenNames.add(lmNorm);
-      landmarks.push({
-        ...lm,
-        placeId: dbMatch?.id ?? (lm as HeroLandmarkItem).placeId ?? place?.id,
-        landmarkCode: dbMatch?.landmarkCode ?? null,
-        latitude: dbMatch?.latitude ?? place?.latitude ?? (lm as HeroLandmarkItem).latitude ?? null,
-        longitude: dbMatch?.longitude ?? place?.longitude ?? (lm as HeroLandmarkItem).longitude ?? null,
-        img: preferLocalAsset(dbMatch?.imageUrl, lm.img),
-        desc: dbMatch?.description || lm.desc,
-      });
-    }
-  }
-
-  for (const p of dbProvincePlaces) {
-    if (landmarks.length >= 4) break;
-    const norm = normalizeHeroText(p.name);
-    if (!norm || seenNames.has(norm)) continue;
-    seenNames.add(norm);
-    landmarks.push({
+  const addLandmark = (item: HeroLandmarkItem) => {
+    if (landmarks.length >= 4) return;
+    if (landmarks.some((l) => l.img === item.img || isSameLandmark(l.name, item.name))) return;
+    landmarks.push(item);
+  };
+  const addPlace = (p: Place) =>
+    addLandmark({
       id: slugifyHero(p.landmarkCode || p.name),
       placeId: p.id,
       landmarkCode: p.landmarkCode,
       latitude: p.latitude ?? null,
       longitude: p.longitude ?? null,
       name: p.name,
-      img: preferLocalAsset(p.imageUrl, matchedWorld?.heroDesktopUrl || matchedPreset?.bg || ""),
+      img: placePhoto(p, matchedWorld?.heroDesktopUrl || matchedPreset?.bg || ""),
       short: (p.description || "").slice(0, 96) || `Thắng cảnh nổi bật tại ${province}.`,
       desc: p.description || `Điểm đến tiêu biểu tại ${province}.`,
       history: p.description || `Di tích và cảnh quan đặc trưng của ${province}.`,
@@ -1141,14 +1156,28 @@ export function buildSingleDestinationModel({
       address: p.province ? `${p.name}, ${p.province}` : p.name,
       mapUrl: `https://maps.google.com/?q=${encodeURIComponent(p.name)}`,
     });
-  }
 
+  if (place) addPlace(place);
+  for (const lm of matchedPreset?.landmarks || []) {
+    const lmIdNorm = normalizeHeroText(lm.id);
+    const dbMatch = nearby.find(
+      (p) => isSameLandmark(p.name, lm.name) || (lmIdNorm && normalizeHeroText(p.landmarkCode).includes(lmIdNorm)),
+    );
+    addLandmark({
+      ...lm,
+      placeId: dbMatch?.id ?? (lm as HeroLandmarkItem).placeId ?? place?.id,
+      landmarkCode: dbMatch?.landmarkCode ?? null,
+      latitude: dbMatch?.latitude ?? place?.latitude ?? (lm as HeroLandmarkItem).latitude ?? null,
+      longitude: dbMatch?.longitude ?? place?.longitude ?? (lm as HeroLandmarkItem).longitude ?? null,
+      img: preferLocalAsset(dbMatch?.imageUrl, lm.img),
+      desc: dbMatch?.description || lm.desc,
+    });
+  }
+  nearby.filter((p) => placePhoto(p, "")).forEach(addPlace);
   for (const ci of matchedWorld?.cultureItems || []) {
-    if (landmarks.length >= 4) break;
-    const norm = normalizeHeroText(ci.title);
-    if (seenNames.has(norm)) continue;
-    seenNames.add(norm);
-    landmarks.push({
+    // "Chợ Bến Thành & Nhà thờ Đức Bà" adds nothing once both have their own card.
+    if (ci.title.split(" & ").every((part) => landmarks.some((l) => isSameLandmark(l.name, part)))) continue;
+    addLandmark({
       id: ci.id,
       placeId: place?.id,
       name: ci.title,
@@ -1207,8 +1236,8 @@ export function buildSingleDestinationModel({
     province,
     key: displayName,
     region: matchedWorld?.editorialHeadline || matchedPreset?.region || `${province} · Việt Nam`,
-    bg: preferLocalAsset(
-      place?.imageUrl,
+    bg: placePhoto(
+      place || {},
       matchedWorld?.heroDesktopUrl || matchedPreset?.bg || "/images/hero-journey/HoiAn/mainHoiAn.jpg",
     ),
     line:
@@ -1218,7 +1247,9 @@ export function buildSingleDestinationModel({
       place?.description ||
       `Hành trình khám phá ${displayName}, ${province}.`,
     ink: "#FFF6E6",
-    accent: place?.heroAccent || matchedWorld?.accentColor || matchedPreset?.accent || "#F2B863",
+    accent: place?.heroAccent
+      ? heroAccent(place.heroAccent)
+      : heroAccent(matchedWorld?.accentColor || matchedPreset?.accent, ON_PHOTO),
     dark: true,
     heroOrder: place?.heroOrder ?? 1,
     leadPlaceId: place?.id,

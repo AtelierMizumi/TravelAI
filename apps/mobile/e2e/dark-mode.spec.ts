@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { syntheticApi } from './fixtures/ux';
 
-const unreadable = (page: Page) => page.evaluate(() => {
+const unreadable = (page: Page, minimum = 3) => page.evaluate(minimum => {
   const parse = (c: string) => { const m = (c.match(/[\d.]+/g) || ['0', '0', '0', '0']).map(Number); return [m[0], m[1], m[2], m[3] ?? 1]; };
   const lum = (c: number[]) => { const [r, g, b] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const bad: string[] = [];
@@ -14,10 +14,10 @@ const unreadable = (page: Page) => page.evaluate(() => {
     const bg = lum(node ? parse(getComputedStyle(node).backgroundColor).slice(0, 3) : [255, 255, 255]);
     const fg = lum(parse(style.color).slice(0, 3));
     const ratio = (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
-    if (ratio < 3) bad.push(`${ratio.toFixed(2)} "${el.textContent!.trim().slice(0, 50)}"`);
+    if (ratio < minimum) bad.push(`${ratio.toFixed(2)} "${el.textContent!.trim().slice(0, 50)}"`);
   }
   return bad;
-});
+}, minimum);
 
 // Uses the seeded backend: the booking form needs a real offer with departures and a signed-in traveler.
 for (const [route, ready] of [['/booking/tours/1', 'Lịch khởi hành có thể chọn'], ['/booking/hotels/1', 'Chọn lịch và chỗ'], ['/ai-chat', 'Bản ghi chỉ được gửi']]) {
@@ -33,6 +33,18 @@ for (const [route, ready] of [['/booking/tours/1', 'Lịch khởi hành có th�
     await expect(page.getByText(ready).first()).toBeVisible();
     // The header fades between themes, so judge the settled colors.
     await expect.poll(() => unreadable(page)).toEqual([]);
+  });
+}
+
+for (const theme of ['light', 'dark']) {
+  test(`photo recognition is readable in ${theme} mode`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('travelai_theme_mode_v1', value), theme);
+    await page.goto('/detection');
+    await expect(page.getByText('Khám phá qua hình ảnh')).toBeVisible();
+    const card = page.getByText('Bắt đầu với một bức ảnh').locator('..');
+    await expect.poll(() => card.evaluate(el => getComputedStyle(el).backgroundColor)).toBe(theme === 'dark' ? 'rgb(26, 34, 32)' : 'rgb(255, 253, 248)');
+    // The analyse button is faded until a photo is chosen; its colors are the readable ones of the button above it.
+    await expect.poll(() => unreadable(page, 4.5)).toEqual([]);
   });
 }
 

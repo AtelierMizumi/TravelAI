@@ -12,7 +12,7 @@ import { VipConcierge } from "@/components/vip-concierge";
 import { HydrationSafeIonicon as Ionicons } from "@/components/hydration-safe-icon";
 import { useMembership } from "@/context/membership";
 import { useResource } from "@/hooks/use-resource";
-import { buildSingleDestinationModel, slugifyHero } from "@/services/hero-sync";
+import { buildSingleDestinationModel, findDestinationPlace } from "@/services/hero-sync";
 import { computeMemberPrice, vipTeaserPrice } from "@/services/monetization-helpers";
 import { recognitionApiUrl } from "@/services/recognition";
 import { useTheme } from "@/context/theme";
@@ -46,17 +46,7 @@ export default function Destination() {
 
   const matchedPlace = useMemo(() => {
     if (place.data) return place.data;
-    if (!allPlaces.data?.length) return null;
-    const norm = slugifyHero(targetKey);
-    return (
-      allPlaces.data.find(
-        (p) =>
-          String(p.id) === targetKey ||
-          slugifyHero(p.landmarkCode || "") === norm ||
-          slugifyHero(p.name) === norm ||
-          slugifyHero(p.province || "") === norm,
-      ) || null
-    );
+    return findDestinationPlace(allPlaces.data || [], targetKey, DESTINATION_WORLDS);
   }, [place.data, allPlaces.data, targetKey]);
 
   const heroDest = useMemo(
