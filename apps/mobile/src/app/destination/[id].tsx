@@ -314,6 +314,9 @@ export default function Destination() {
               );
             })}
           </View>
+          <Nav href={`/booking/tours?dest=${encodeURIComponent(heroDest.slug)}`}>
+            Xem tất cả tour →
+          </Nav>
         </Card>
       )}
 
