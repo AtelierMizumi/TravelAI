@@ -99,7 +99,8 @@ class CatalogDeleteGuardTest {
 
         mvc.perform(delete("/api/places/" + linked.getId()).header("Authorization", adminToken))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").exists());
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.message").value(CatalogDeleteGuard.PLACE_MESSAGE));
         assertTrue(places.existsById(linked.getId()));
 
         tours.deleteById(activeTour.getId());

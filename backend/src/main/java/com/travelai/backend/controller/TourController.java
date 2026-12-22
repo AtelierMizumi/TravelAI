@@ -3,10 +3,13 @@ package com.travelai.backend.controller;
 import com.travelai.backend.catalog.CatalogDeleteGuard;
 import com.travelai.backend.entity.Tour;
 import com.travelai.backend.repository.TourRepository;
+import com.travelai.backend.security.ApiSecurity;
 import jakarta.persistence.EntityManager;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Locale;
 import java.util.Map;
@@ -17,6 +20,7 @@ import java.util.Set;
 public class TourController {
 
     private static final Set<String> ALLOWED_STATUSES = Set.of("active", "inactive");
+    private static final double MAX_CATALOG_PRICE = 10_000_000_000.0;
 
     private final TourRepository tourRepository;
     private final CatalogDeleteGuard deleteGuard;
@@ -40,51 +44,69 @@ public class TourController {
         Tour tour = tourRepository.findById(id).orElse(null);
 
         if (tour == null || !"active".equalsIgnoreCase(tour.getStatus())) {
-            return ResponseEntity.badRequest().body(
-                    Map.of("message", "Tour not found")
-            );
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tour not found");
         }
 
         return ResponseEntity.ok(tour);
     }
 
-    private static String validateTourFields(Tour request, boolean requireName) {
-        if (request == null) return "Dữ liệu tour không hợp lệ";
-        if (requireName && (request.getName() == null || request.getName().isBlank())) {
-            return "Vui lòng nhập tên tour";
-        }
-        if (request.getName() != null && (request.getName().isBlank() || request.getName().trim().length() > 200)) {
-            return "Tên tour phải từ 1 đến 200 ký tự";
-        }
-        if (request.getPrice() != null && (Double.isNaN(request.getPrice()) || Double.isInfinite(request.getPrice()) || request.getPrice() < 0)) {
-            return "Giá tour không được âm";
-        }
-        if (request.getRating() != null && (Double.isNaN(request.getRating()) || Double.isInfinite(request.getRating()) || request.getRating() < 0 || request.getRating() > 5)) {
-            return "Điểm đánh giá tour phải từ 0 đến 5";
-        }
-        if (request.getDurationDays() != null && (request.getDurationDays() < 1 || request.getDurationDays() > 365)) {
-            return "Thời lượng tour phải từ 1 đến 365 ngày";
-        }
-        if (request.getMaxGuests() != null && (request.getMaxGuests() < 1 || request.getMaxGuests() > 1000)) {
-            return "Số khách tối đa phải từ 1 đến 1000";
-        }
-        if (request.getStatus() != null && !ALLOWED_STATUSES.contains(request.getStatus().trim().toLowerCase(Locale.ROOT))) {
-            return "Trạng thái tour không hợp lệ";
-        }
-        return null;
+    private static String cleanText(String value) {
+        return value.replaceAll("[\\p{Cntrl}]+", " ").trim();
     }
 
+    private static void validateTourFields(Tour request, boolean requireName) {
+        if (request == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Dữ liệu tour không hợp lệ");
+        }
+        if (requireName && (request.getName() == null || cleanText(request.getName()).isEmpty())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vui lòng nhập tên tour");
+        }
+        if (request.getName() != null) {
+            String cleanName = cleanText(request.getName());
+            if (cleanName.isEmpty() || cleanName.length() > 200) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tên tour phải từ 1 đến 200 ký tự");
+            }
+        }
+        if (request.getLocation() != null && cleanText(request.getLocation()).length() > 255) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Địa điểm tour tối đa 255 ký tự");
+        }
+        if (request.getProvince() != null && cleanText(request.getProvince()).length() > 255) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tỉnh/thành tối đa 255 ký tự");
+        }
+        if (request.getPrice() != null && (Double.isNaN(request.getPrice()) || Double.isInfinite(request.getPrice())
+                || request.getPrice() < 0 || request.getPrice() > MAX_CATALOG_PRICE)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Giá tour phải từ 0 đến 10.000.000.000");
+        }
+        if (request.getRating() != null && (Double.isNaN(request.getRating()) || Double.isInfinite(request.getRating())
+                || request.getRating() < 0 || request.getRating() > 5)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Điểm đánh giá tour phải từ 0 đến 5");
+        }
+        if (request.getDurationDays() != null && (request.getDurationDays() < 1 || request.getDurationDays() > 365)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Thời lượng tour phải từ 1 đến 365 ngày");
+        }
+        if (request.getMaxGuests() != null && (request.getMaxGuests() < 1 || request.getMaxGuests() > 1000)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Số khách tối đa phải từ 1 đến 1000");
+        }
+        if (request.getStatus() != null && !ALLOWED_STATUSES.contains(request.getStatus().trim().toLowerCase(Locale.ROOT))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Trạng thái tour không hợp lệ");
+        }
+    }
+
+    private void acquireBookingBarrier() {
+        entityManager.createNativeQuery("insert into booking_barrier(id) values (1) on conflict do nothing").executeUpdate();
+        entityManager.createNativeQuery("select id from booking_barrier where id=1 for update").getSingleResult();
+    }
+
+    @Transactional
     @PostMapping
     public ResponseEntity<?> createTour(@RequestBody(required = false) Tour request) {
-        String error = validateTourFields(request, true);
-        if (error != null) {
-            return ResponseEntity.badRequest().body(Map.of("message", error));
-        }
+        ApiSecurity.currentActor().requireAdmin();
+        validateTourFields(request, true);
 
         Tour tour = Tour.builder()
-                .name(request.getName().trim())
-                .location(request.getLocation())
-                .province(request.getProvince())
+                .name(cleanText(request.getName()))
+                .location(request.getLocation() == null ? null : cleanText(request.getLocation()))
+                .province(request.getProvince() == null ? null : cleanText(request.getProvince()))
                 .rating(request.getRating() == null ? 5.0 : request.getRating())
                 .price(request.getPrice() == null ? 0.0 : request.getPrice())
                 .durationDays(request.getDurationDays() == null ? 1 : request.getDurationDays())
@@ -103,24 +125,19 @@ public class TourController {
             @PathVariable Long id,
             @RequestBody(required = false) Tour request
     ) {
-        String error = validateTourFields(request, false);
-        if (error != null) {
-            return ResponseEntity.badRequest().body(Map.of("message", error));
-        }
-        entityManager.createNativeQuery("insert into booking_barrier(id) values (1) on conflict do nothing").executeUpdate();
-        entityManager.createNativeQuery("select id from booking_barrier where id=1 for update").getSingleResult();
+        ApiSecurity.currentActor().requireAdmin();
+        validateTourFields(request, false);
+        acquireBookingBarrier();
         entityManager.clear();
         Tour tour = tourRepository.findById(id).orElse(null);
 
         if (tour == null) {
-            return ResponseEntity.badRequest().body(
-                    Map.of("message", "Tour not found")
-            );
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tour not found");
         }
 
-        if (request.getName() != null) tour.setName(request.getName().trim());
-        if (request.getLocation() != null) tour.setLocation(request.getLocation());
-        if (request.getProvince() != null) tour.setProvince(request.getProvince());
+        if (request.getName() != null) tour.setName(cleanText(request.getName()));
+        if (request.getLocation() != null) tour.setLocation(cleanText(request.getLocation()));
+        if (request.getProvince() != null) tour.setProvince(cleanText(request.getProvince()));
         if (request.getRating() != null) tour.setRating(request.getRating());
         if (request.getPrice() != null) tour.setPrice(request.getPrice());
         if (request.getDurationDays() != null) tour.setDurationDays(request.getDurationDays());
@@ -132,19 +149,20 @@ public class TourController {
         return ResponseEntity.ok(tourRepository.save(tour));
     }
 
+    @Transactional
     @DeleteMapping("/{id}")
     public ResponseEntity<?> deleteTour(@PathVariable Long id) {
+        ApiSecurity.currentActor().requireAdmin();
+        acquireBookingBarrier();
+        entityManager.clear();
         Tour tour = tourRepository.findById(id).orElse(null);
 
         if (tour == null) {
-            return ResponseEntity.badRequest().body(
-                    Map.of("message", "Tour not found")
-            );
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tour not found");
         }
 
         if (deleteGuard.inUse(tour)) {
-            return ResponseEntity.status(org.springframework.http.HttpStatus.CONFLICT)
-                    .body(Map.of("message", CatalogDeleteGuard.MESSAGE));
+            throw new ResponseStatusException(HttpStatus.CONFLICT, CatalogDeleteGuard.MESSAGE);
         }
 
         tourRepository.delete(tour);
