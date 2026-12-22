@@ -29,7 +29,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  
   useWindowDimensions,
   View,
 } from "react-native";
