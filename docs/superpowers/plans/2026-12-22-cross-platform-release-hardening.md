@@ -311,5 +311,5 @@ Leave #99, #100 and #101 closed to new code: their own acceptance criteria ask f
 | Web | | Playwright on compose | |
 | Docker amd64 / arm64 | | compose / `imagetools inspect` | |
 
-- [ ] **Step 4:** Run `gh workflow run release.yml -f bump=auto -f dry_run=false`, then restore `AUTO_RELEASE=true`.
+- [ ] **Step 4:** Run `gh workflow run release.yml -f version=2.3.0 -f dry_run=false`, then restore `AUTO_RELEASE=true`.
 - [ ] **Step 5:** Mark `v2.2.1` as a broken release in its notes, and close issues 130, 132, 134, 135 and 136 with links to green runs.

@@ -103,7 +103,7 @@ Optional repository variable: `PUBLIC_ORIGIN` (defaults to `https://travelai.min
   - Choose `bump`: `patch`, `minor`, `major`, or `custom` (with `custom_version`, e.g. `2.2.0`).
   - `scripts/compute-release-version.sh` computes the next SemVer tag and monotonic `versionCode = major * 10000 + minor * 100 + patch`.
   - Runs lint, unit tests, component tests, optional `check:images`, TypeScript check, Expo Android prebuild, Gradle signed release APK build, `apksigner verify`, SHA-256 checksum, and publishes a GitHub Release with `TravelAI-v<version>-android.apk` + `SHA256SUMS.txt`.
-- **Versioned builds never publish by themselves.** Running this workflow by hand adds files to the existing release of that tag, or to a new draft. Pushing a tag does not start any build: use the `Release` workflow below.
+- **Versioned builds never publish by themselves.** Running a platform workflow by hand adds files to the existing release of that tag, or to a new draft; the desktop and web workflows build the tag itself, so it must already exist. Pushing a tag does not start any build: use the `Release` workflow below.
 
 ## Automatic versioned release (`Release` workflow)
 
@@ -117,12 +117,12 @@ Workflow: `.github/workflows/release.yml`. It turns Conventional Commits on `mai
 | Build | Android (`.apk`, `.aab`), desktop (`.AppImage`, `.deb`, `.exe`, `.zip`), and web plus Docker (`-web.tar.gz`, `linux/amd64` and `linux/arm64` images) run in parallel from that tag and attach their files. |
 | Publish | Only when every build succeeded: `scripts/verify-release-assets.sh` checks the ten files, each image is checked for both CPUs, the `latest` image tags move, and the draft goes public. |
 
-Release candidate: run the workflow with `version` set to, for example, `2.3.0-rc.1` and `dry_run` off. It is published as a pre-release and never becomes `latest`. The same commit can become the final release afterwards.
+Release candidate: run the workflow with `version` set to, for example, `2.3.0-rc.1` and `dry_run` off. It is published as a pre-release and never becomes `latest`. To turn the same commit into the final release, run it again with `version` set to `2.3.0`; `bump=auto` may pick another number.
 
 When a build fails, the release stays a draft:
 
-- **Retry:** open the run and choose *Re-run failed jobs*. It continues with the same tag and draft.
-- **Abandon:** `gh release delete vX.Y.Z --cleanup-tag` removes the draft and its tag.
+- **Retry:** open the run and choose *Re-run failed jobs*. It continues with the same tag and draft. Do not use *Re-run all jobs*: planning finds the tag and stops, which strands the draft.
+- **Abandon:** `gh release delete vX.Y.Z --cleanup-tag` removes the draft and its tag. Do this, or finish the retry, before merging a fix: a leftover tag counts as the previous version, so the next notes would skip its changes.
 
 Before relying on it:
 

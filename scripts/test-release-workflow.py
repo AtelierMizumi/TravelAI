@@ -237,6 +237,14 @@ class AutoReleaseContractTest(unittest.TestCase):
                     if str(step.get("uses", "")).startswith("actions/checkout@"):
                         self.assertIn("inputs.release_tag", str(step.get("with", {}).get("ref", "")), f"{path.name}:{name}")
 
+    def test_manual_platform_builds_use_the_named_tag_not_the_branch(self) -> None:
+        # Running from main with tag=v2.2.2 must not attach main's build to v2.2.2.
+        for path in (DESKTOP_WF, WEB_DOCKER_WF):
+            for name, job in load_yaml(path)["jobs"].items():
+                for step in job["steps"]:
+                    if name != "notify-failure" and str(step.get("uses", "")).startswith("actions/checkout@"):
+                        self.assertEqual(step["with"]["ref"], "${{ format('refs/tags/{0}', inputs.release_tag || inputs.tag) }}")
+
     def test_called_workflows_never_create_a_public_release(self) -> None:
         for path in (DESKTOP_WF, WEB_DOCKER_WF):
             run = " ".join(str(s.get("run", "")) for s in load_yaml(path)["jobs"]["publish"]["steps"])

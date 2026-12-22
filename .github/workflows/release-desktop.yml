@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag name, e.g. v2.2.0. Files are added to its release, or to a new draft"
+        description: "Existing tag to build, e.g. v2.2.0. Files are added to its release, or to a new draft"
         required: true
         type: string
 
@@ -46,7 +46,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.sha }}
+          ref: ${{ format('refs/tags/{0}', inputs.release_tag || inputs.tag) }}
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -96,7 +96,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.sha }}
+          ref: ${{ format('refs/tags/{0}', inputs.release_tag || inputs.tag) }}
       - uses: actions/download-artifact@v4
         with:
           pattern: desktop-*
