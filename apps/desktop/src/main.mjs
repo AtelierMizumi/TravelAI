@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolveAppPath } from "./protocol.mjs";
 import { buildCsp, isAllowedNavigation, rewriteRequestHeaders, rewriteResponseHeaders } from "./security.mjs";
+import { smokeScript, smokeVerdict } from "./smoke.mjs";
 
 const APP_ORIGIN = "app://travelai";
 const API_ORIGIN = process.env.TRAVELAI_API_ORIGIN ?? "https://travelai.minhthuan.dev";
@@ -54,6 +55,19 @@ function installAppProtocol() {
   });
 }
 
+function runSmoke(win) {
+  const finish = (info, { ok, reason }) => {
+    process.stdout.write(`SMOKE ${JSON.stringify({ ok, reason, ...info })}\n`, () => app.exit(ok ? 0 : 1));
+  };
+  setTimeout(() => finish({}, { ok: false, reason: "no page finished loading in 45 s" }), 45_000);
+  win.webContents.on("render-process-gone", (_e, details) => finish({}, { ok: false, reason: `the page crashed (${details.reason})` }));
+  win.webContents.on("did-finish-load", async () => {
+    await new Promise((r) => setTimeout(r, 4000));
+    const info = await win.webContents.executeJavaScript(smokeScript(API_ORIGIN));
+    finish(info, smokeVerdict(info));
+  });
+}
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1280, height: 840, minWidth: 420, minHeight: 600, title: "TravelAI", backgroundColor: "#F4F9FD",
@@ -68,19 +82,7 @@ function createWindow() {
   win.webContents.on("did-fail-load", (_e, code, _desc, _url, isMainFrame) => {
     if (isMainFrame && code !== -3) win.loadFile(path.join(here, "offline.html"));
   });
-  if (SMOKE) {
-    win.webContents.on("did-finish-load", async () => {
-      await new Promise((r) => setTimeout(r, 4000));
-      const info = await win.webContents.executeJavaScript(
-        `(async () => {
-          let api = "error";
-          try { const r = await fetch(${JSON.stringify(API_ORIGIN + "/api/places")}); api = r.status + " " + (await r.json()).length; } catch (e) { api = "blocked: " + e.message; }
-          return JSON.stringify({ title: document.title, url: location.href, text: document.body.innerText.length, api });
-        })()`);
-      console.log(`SMOKE ${info}`);
-      app.exit(0);
-    });
-  }
+  if (SMOKE) runSmoke(win);
   win.loadURL(`${APP_ORIGIN}/`);
 }
 
