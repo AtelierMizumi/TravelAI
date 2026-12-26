@@ -6,6 +6,7 @@ import com.travelai.backend.catalog.SceneValidation;
 import com.travelai.backend.entity.Place;
 import com.travelai.backend.repository.PlaceRepository;
 import com.travelai.backend.security.ApiSecurity;
+import jakarta.persistence.EntityManager;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,11 +35,18 @@ public class PlaceController {
     private final PlaceRepository repo;
     private final LandmarkCatalog catalog;
     private final CatalogDeleteGuard deleteGuard;
+    private final EntityManager entityManager;
 
-    public PlaceController(PlaceRepository repo, LandmarkCatalog catalog, CatalogDeleteGuard deleteGuard) {
+    public PlaceController(PlaceRepository repo, LandmarkCatalog catalog, CatalogDeleteGuard deleteGuard, EntityManager entityManager) {
         this.repo = repo;
         this.catalog = catalog;
         this.deleteGuard = deleteGuard;
+        this.entityManager = entityManager;
+    }
+
+    private void acquireBookingBarrier() {
+        entityManager.createNativeQuery("insert into booking_barrier(id) values (1) on conflict do nothing").executeUpdate();
+        entityManager.createNativeQuery("select id from booking_barrier where id=1 for update").getSingleResult();
     }
 
     private static void requireAdminForHttpWrite() {
@@ -209,6 +217,8 @@ public class PlaceController {
     @DeleteMapping("/{id}")
     public ResponseEntity<?> delete(@PathVariable Long id) {
         requireAdminForHttpWrite();
+        acquireBookingBarrier();
+        entityManager.clear();
         Place place = repo.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy địa danh."));
         if (deleteGuard.inUse(place)) {

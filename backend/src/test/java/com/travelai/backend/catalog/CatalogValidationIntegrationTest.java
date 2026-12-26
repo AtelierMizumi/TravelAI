@@ -473,13 +473,17 @@ class CatalogValidationIntegrationTest {
                 .rooms(6)
                 .status("active")
                 .build());
+        Place place = places.saveAndFlush(Place.builder()
+                .name("Barrier Place " + UUID.randomUUID())
+                .province("Unlinked Province " + UUID.randomUUID())
+                .build());
 
         jdbc.update("insert into booking_barrier(id) values (1) on conflict do nothing");
 
         TransactionTemplate requiresNew = new TransactionTemplate(txManager);
         requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 
-        ExecutorService pool = Executors.newFixedThreadPool(3);
+        ExecutorService pool = Executors.newFixedThreadPool(4);
         try {
             CountDownLatch barrierHeld = new CountDownLatch(1);
             CountDownLatch releaseBarrier = new CountDownLatch(1);
@@ -509,17 +513,24 @@ class CatalogValidationIntegrationTest {
                             .content(json.writeValueAsString(Map.of("price", 1_350_000.0))))
                     .andReturn().getResponse().getStatus());
 
-            // Both catalog updates must wait while the booking barrier transaction holds row id=1
+            Future<Integer> placeDeleteFuture = pool.submit(() -> mvc.perform(delete("/api/places/" + place.getId())
+                            .header("Authorization", adminBearer))
+                    .andReturn().getResponse().getStatus());
+
+            // All catalog mutations must wait while the booking barrier transaction holds row id=1
             assertThrows(TimeoutException.class, () -> tourUpdateFuture.get(250, TimeUnit.MILLISECONDS));
             assertThrows(TimeoutException.class, () -> hotelUpdateFuture.get(150, TimeUnit.MILLISECONDS));
+            assertThrows(TimeoutException.class, () -> placeDeleteFuture.get(150, TimeUnit.MILLISECONDS));
 
             releaseBarrier.countDown();
             holder.get(5, TimeUnit.SECONDS);
 
             assertEquals(200, tourUpdateFuture.get(5, TimeUnit.SECONDS));
             assertEquals(200, hotelUpdateFuture.get(5, TimeUnit.SECONDS));
+            assertEquals(200, placeDeleteFuture.get(5, TimeUnit.SECONDS));
             assertEquals(750_000.0, tours.findById(tour.getId()).orElseThrow().getPrice());
             assertEquals(1_350_000.0, hotels.findById(hotel.getId()).orElseThrow().getPrice());
+            assertTrue(places.findById(place.getId()).isEmpty());
         } finally {
             pool.shutdownNow();
         }

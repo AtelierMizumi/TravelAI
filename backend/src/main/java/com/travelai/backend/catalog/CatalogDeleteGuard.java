@@ -49,11 +49,15 @@ public class CatalogDeleteGuard {
         return reserved("HOTEL", hotel.getId()) || hotelBookings.existsByHotelName(hotel.getName());
     }
 
+    private static String effectiveRegionInput(String province, String location) {
+        return (province != null && !province.isBlank()) ? province : location;
+    }
+
     public boolean inUse(Place place) {
         String region = catalog.province(place.getProvince());
         String placeName = LandmarkCatalog.normalize(place.getName());
         for (Tour tour : tours.findAll()) {
-            String tourRegion = catalog.province(tour.getProvince() != null ? tour.getProvince() : tour.getLocation());
+            String tourRegion = catalog.province(effectiveRegionInput(tour.getProvince(), tour.getLocation()));
             boolean linked = (region != null && region.equals(tourRegion))
                     || (!placeName.isEmpty() && placeName.equals(LandmarkCatalog.normalize(tour.getLocation())));
             if (linked && ("active".equalsIgnoreCase(tour.getStatus()) || inUse(tour))) {
@@ -61,7 +65,7 @@ public class CatalogDeleteGuard {
             }
         }
         for (Hotel hotel : hotels.findAll()) {
-            String hotelRegion = catalog.province(hotel.getProvince() != null ? hotel.getProvince() : hotel.getLocation());
+            String hotelRegion = catalog.province(effectiveRegionInput(hotel.getProvince(), hotel.getLocation()));
             boolean linked = (region != null && region.equals(hotelRegion))
                     || (!placeName.isEmpty() && placeName.equals(LandmarkCatalog.normalize(hotel.getLocation())));
             if (linked && ("active".equalsIgnoreCase(hotel.getStatus()) || inUse(hotel))) {
