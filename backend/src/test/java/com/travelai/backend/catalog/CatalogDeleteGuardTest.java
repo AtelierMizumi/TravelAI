@@ -108,4 +108,32 @@ class CatalogDeleteGuardTest {
                 .andExpect(status().isOk());
         assertFalse(places.existsById(linked.getId()));
     }
+
+    @Test void blankProvinceFallsBackToLocationForPlaceDeleteGuardAndRelatedServices() throws Exception {
+        Place place = places.save(Place.builder()
+                .name("Địa danh kiểm thử tỉnh rỗng " + UUID.randomUUID())
+                .province("Sơn La")
+                .build());
+        Hotel hotelWithBlankProvince = hotels.save(Hotel.builder()
+                .name("Khách sạn tỉnh rỗng " + UUID.randomUUID())
+                .province("")
+                .location("Sơn La")
+                .status("active")
+                .build());
+
+        mvc.perform(delete("/api/places/" + place.getId()).header("Authorization", adminToken))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.message").value(CatalogDeleteGuard.PLACE_MESSAGE));
+        assertTrue(places.existsById(place.getId()));
+
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/places/" + place.getId() + "/services"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hotels[?(@.id==%d)]", hotelWithBlankProvince.getId()).exists());
+
+        hotels.deleteById(hotelWithBlankProvince.getId());
+        mvc.perform(delete("/api/places/" + place.getId()).header("Authorization", adminToken))
+                .andExpect(status().isOk());
+        assertFalse(places.existsById(place.getId()));
+    }
 }
