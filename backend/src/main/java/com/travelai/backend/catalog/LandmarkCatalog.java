@@ -66,14 +66,15 @@ public class LandmarkCatalog {
             places.save(place);
         }
         for(Tour tour:tours.findAll()) {
-            String value=province(tour.getProvince()!=null?tour.getProvince():tour.getLocation());
+            String value=province(hasText(tour.getProvince())?tour.getProvince():tour.getLocation());
             if(value!=null) { tour.setProvince(value); tours.save(tour); }
         }
         for(Hotel hotel:hotels.findAll()) {
-            String value=province(hotel.getProvince()!=null?hotel.getProvince():hotel.getLocation());
+            String value=province(hasText(hotel.getProvince())?hotel.getProvince():hotel.getLocation());
             if(value!=null) { hotel.setProvince(value); hotels.save(hotel); }
         }
     }
+    private static boolean hasText(String value) { return value != null && !value.isBlank(); }
     public Place resolve(String code) {
         return places.findByLandmarkCode(code).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Địa danh chưa có trong danh mục."));
     }
@@ -81,9 +82,9 @@ public class LandmarkCatalog {
         Place place=places.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Không tìm thấy địa danh."));
         String region=province(place.getProvince());
         List<Tour> relatedTours=region==null?List.of():tours.findAllByOrderByIdDesc().stream()
-            .filter(t->"active".equalsIgnoreCase(t.getStatus()) && region.equals(province(t.getProvince()!=null?t.getProvince():t.getLocation()))).toList();
+            .filter(t->"active".equalsIgnoreCase(t.getStatus()) && region.equals(province(hasText(t.getProvince())?t.getProvince():t.getLocation()))).toList();
         List<Hotel> relatedHotels=region==null?List.of():hotels.findAllByOrderByIdDesc().stream()
-            .filter(h->"active".equalsIgnoreCase(h.getStatus()) && region.equals(province(h.getProvince()!=null?h.getProvince():h.getLocation()))).toList();
+            .filter(h->"active".equalsIgnoreCase(h.getStatus()) && region.equals(province(hasText(h.getProvince())?h.getProvince():h.getLocation()))).toList();
         Map<String,Object> result=new LinkedHashMap<>(); result.put("place",place); result.put("province",region);
         result.put("tours",relatedTours); result.put("hotels",relatedHotels); result.put("matchType","SAME_PROVINCE");
         return result;
