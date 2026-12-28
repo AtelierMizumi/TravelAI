@@ -314,6 +314,8 @@ class CatalogValidationIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
         long placeId = json.readTree(createdBody).get("id").asLong();
 
+        // The second place has no province on purpose: it is deleted below, and the delete guard
+        // refuses places whose region has active services left in the shared database by other tests.
         // Client-supplied id on POST must not overwrite an existing Place (Mass Assignment defense)
         String secondBody = mvc.perform(post("/api/places")
                         .header("Authorization", adminBearer)
@@ -321,8 +323,7 @@ class CatalogValidationIntegrationTest {
                         .content(json.writeValueAsString(Map.of(
                                 "id", placeId,
                                 "name", "Địa điểm Độc lập",
-                                "landmarkCode", code2,
-                                "province", "Quảng Nam"
+                                "landmarkCode", code2
                         ))))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
