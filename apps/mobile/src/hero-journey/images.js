@@ -21,7 +21,7 @@ export function makePlaceholderSvgDataUri(label = 'Đang cập nhật ảnh') {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .slice(0, 32);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480"><rect width="640" height="480" fill="#EFE6D4"/><rect x="28" y="28" width="584" height="424" rx="18" fill="none" stroke="#C8643B" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="8 8"/><text x="320" y="246" text-anchor="middle" font-family="Georgia,serif" font-size="22" fill="#665B4F">${safe}</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480"><rect width="640" height="480" fill="#EFE6D4"/><rect x="28" y="28" width="584" height="424" rx="18" fill="none" stroke="#C8643B" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="8 8"/><text x="320" y="246" text-anchor="middle" font-family="Times New Roman,serif" font-size="22" fill="#665B4F">${safe}</text></svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 

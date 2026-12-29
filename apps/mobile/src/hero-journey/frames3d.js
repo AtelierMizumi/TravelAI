@@ -152,7 +152,7 @@ function makePolaroidTexture(item) {
     g.restore();
 
     g.fillStyle = t.frameInk;
-    g.font = '500 24px Georgia, serif';
+    g.font = "500 24px Lora, 'Times New Roman', serif";
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     const label = item.name.length > 24 ? item.name.slice(0, 23) + '…' : item.name;

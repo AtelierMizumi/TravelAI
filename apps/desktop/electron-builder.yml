@@ -12,7 +12,7 @@ artifactName: TravelAI-${version}-${os}-${arch}.${ext}
 linux:
   target: [AppImage, deb]
   category: Travel
-  maintainer: TravelAI team <noreply@travelai.invalid>
+  maintainer: TravelAI team <AtelierMizumi@users.noreply.github.com>
 win:
   target: [nsis, zip]
 nsis:
