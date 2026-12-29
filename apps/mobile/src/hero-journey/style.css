@@ -30,7 +30,7 @@
   --hj-ink:var(--color-ink-on-photo, #FFF6E6);
   --hj-accent:var(--color-accent, #C8643B);
   --hj-muted:var(--color-muted, #665B4F);
-  --hj-serif:var(--font-display, 'Lora', 'Cormorant Garamond', Georgia, serif);
+  --hj-serif:var(--font-display, 'Lora', 'Times New Roman', serif);
   --hj-sans:var(--font-body, 'Be Vietnam Pro', system-ui, -apple-system, sans-serif);
   --hj-radius-card:var(--radius, 14px);
   --hj-radius-btn:var(--radius-btn, 12px);

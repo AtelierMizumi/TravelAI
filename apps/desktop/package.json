@@ -2,6 +2,7 @@
   "name": "travelai-desktop",
   "version": "0.1.0",
   "description": "TravelAI desktop shell (Electron around the Expo web export)",
+  "license": "UNLICENSED",
   "private": true,
   "type": "module",
   "main": "src/main.mjs",
