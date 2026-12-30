@@ -6,6 +6,8 @@
  * Large phone photos used to fail in the generic manipulator with
  * "createImageData: Invalid width or height" because it copies every source pixel.
  */
+import type { CropRect, ImageSize } from "./imageCrop";
+
 export const MAX_SIDE = 1600;
 const JPEG_QUALITY = 0.85;
 
@@ -31,6 +33,17 @@ export interface DecodedImage {
 export interface DrawingContext {
   imageSmoothingQuality: string;
   drawImage(image: never, x: number, y: number, width: number, height: number): void;
+  drawImage(
+    image: never,
+    sourceX: number,
+    sourceY: number,
+    sourceWidth: number,
+    sourceHeight: number,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+  ): void;
 }
 export interface OutputCanvas {
   width: number;
@@ -47,16 +60,21 @@ export async function downscaleToJpeg(
   source: Blob,
   deps: BrowserDeps = browserDeps(),
   max: number = MAX_SIDE,
+  crop?: CropRect,
 ): Promise<Blob> {
   const image = await deps.loadImage(source);
-  const size = fitWithin(image.naturalWidth, image.naturalHeight, max);
+  const size = fitWithin(crop?.width ?? image.naturalWidth, crop?.height ?? image.naturalHeight, max);
   const canvas = deps.createCanvas();
   canvas.width = size.width;
   canvas.height = size.height;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Trình duyệt không thể xử lý ảnh này.");
   context.imageSmoothingQuality = "high";
-  context.drawImage(image as never, 0, 0, size.width, size.height);
+  if (crop) {
+    context.drawImage(image as never, crop.x, crop.y, crop.width, crop.height, 0, 0, size.width, size.height);
+  } else {
+    context.drawImage(image as never, 0, 0, size.width, size.height);
+  }
   const jpeg = await new Promise<Blob | null>((done) =>
     canvas.toBlob(done, "image/jpeg", JPEG_QUALITY),
   );
@@ -65,9 +83,16 @@ export async function downscaleToJpeg(
 }
 
 /** Reads the local uri, shrinks it and returns an object URL for the prepared JPEG. */
-export async function prepareWebImage(uri: string): Promise<string> {
+export async function prepareWebImage(uri: string, crop?: CropRect): Promise<string> {
   const original = await (await fetch(uri)).blob();
-  return URL.createObjectURL(await downscaleToJpeg(original));
+  return URL.createObjectURL(await downscaleToJpeg(original, undefined, MAX_SIDE, crop));
+}
+
+/** Size of the photo as displayed, after the browser applied its EXIF orientation. */
+export async function measureWebImage(uri: string): Promise<ImageSize> {
+  const original = await (await fetch(uri)).blob();
+  const image = await browserDeps().loadImage(original);
+  return { width: image.naturalWidth, height: image.naturalHeight };
 }
 
 /** Shrinks a picked image to a small JPEG data URL (stored as text with the catalog row). */

@@ -70,3 +70,10 @@ test("a canvas that cannot encode reports a readable error", async () => {
   canvas.toBlob = (done) => done(null);
   await assert.rejects(downscaleToJpeg(new Blob(["raw"]), { ...deps, createCanvas: () => canvas }), /không thể/i);
 });
+
+test("a chosen area is cut from the original pixels before shrinking", async () => {
+  const { calls, image, deps } = fakeBrowser({ natural: [12000, 9000] });
+  await downscaleToJpeg(new Blob(["raw"]), deps, 1600, { x: 3000, y: 1000, width: 4000, height: 2000 });
+  assert.deepEqual([calls.canvas.width, calls.canvas.height], [1600, 800]);
+  assert.deepEqual(calls.draw, [[image, 3000, 1000, 4000, 2000, 0, 0, 1600, 800]]);
+});
