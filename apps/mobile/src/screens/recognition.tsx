@@ -7,11 +7,9 @@ import { api } from "@/services/api";
 import type { Place } from "@/services/types";
 import * as Linking from "expo-linking";
 import * as ImagePicker from "expo-image-picker";
-import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Platform,
   Pressable,
   StyleSheet,
   Switch,
@@ -24,28 +22,24 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTheme } from "@/context/theme";
 import { CapturePhoto } from "@/components/capture-photo";
+import { ImageCropper } from "@/components/image-cropper";
 import { LiveScan } from "@/components/live-scan";
 import { createRecognitionSession, type RecognitionResult } from "@/services/recognition";
 import { searchPlaces } from "@/services/place-search";
 import { suggestedPlaceQuery } from "@/services/suggestion";
 import type { TravelThemeTokens } from "@/services/theme-tokens";
-import { prepareWebImage } from "@/services/webImage";
-
-async function prepareNativeImage(asset: { uri: string; width: number; height: number }): Promise<string> {
-  const context = ImageManipulator.manipulate(asset.uri);
-  if (Math.max(asset.width, asset.height) > 1600) {
-    context.resize(asset.width >= asset.height ? { width: 1600 } : { height: 1600 });
-  }
-  const rendered = await context.renderAsync();
-  const prepared = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.85 });
-  return prepared.uri;
-}
+import type { CropRect, CropView } from "@/services/imageCrop";
+import { measureImage, prepareImage, type Photo } from "@/services/prepareImage";
 
 export default function RecognitionScreen() {
   const insets = useSafeAreaInsets();
   const { tokens } = useTheme();
   const styles = useMemo(() => makeStyles(tokens), [tokens]);
   const [uri, setUri] = useState<string | null>(null);
+  // The untouched photo: every crop starts from it, so adjusting twice never loses detail.
+  const [original, setOriginal] = useState<Photo | null>(null);
+  const [cropPhoto, setCropPhoto] = useState<Photo | null>(null);
+  const [cropView, setCropView] = useState<CropView | null>(null);
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -77,27 +71,57 @@ export default function RecognitionScreen() {
       const selection = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.85 });
       if (selection.canceled) return;
       const asset = selection.assets[0];
-      await prepareImage(asset.uri, asset.width, asset.height);
+      await selectPhoto(asset.uri, asset.width, asset.height);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Không mở được ảnh.");
     } finally { setBusy(false); }
   }
 
-  async function prepareImage(imageUri: string, width: number, height: number) {
-      // Browsers shrink the photo straight into a small canvas (large photos broke the generic
-      // manipulator); native normalizes HEIC and other phone formats to the server's JPEG.
-      const preparedUri =
-        Platform.OS === "web"
-          ? await prepareWebImage(imageUri)
-          : await prepareNativeImage({ uri: imageUri, width, height });
-      recognitionSession.reset();
-      setUri(preparedUri);
-      setConsent(false);
-      setResult(null);
-      setMatchedPlace(null);
-      setSelectedPlace(null);
-      setManualOpen(false);
-      setPlaceQuery("");
+  function showPrepared(preparedUri: string) {
+    recognitionSession.reset();
+    setUri(preparedUri);
+    setConsent(false);
+    setResult(null);
+    setMatchedPlace(null);
+    setSelectedPlace(null);
+    setManualOpen(false);
+    setPlaceQuery("");
+  }
+
+  async function selectPhoto(imageUri: string, width: number, height: number) {
+    const photo = { uri: imageUri, width, height };
+    showPrepared(await prepareImage(photo));
+    setOriginal(photo);
+    setCropView(null);
+  }
+
+  async function openCropper() {
+    if (!original || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      // Pickers may report the size before EXIF rotation; the crop needs the displayed one.
+      setCropPhoto({ uri: original.uri, ...(await measureImage(original.uri)) });
+    } catch {
+      setError("Không mở được ảnh để chỉnh. Hãy chọn lại ảnh.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function applyCrop(rect: CropRect, view: CropView) {
+    if (!cropPhoto || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      showPrepared(await prepareImage(cropPhoto, rect));
+      setCropView(view);
+    } catch {
+      setError("Không cắt được ảnh. Hãy thử lại hoặc chọn ảnh khác.");
+    } finally {
+      setCropPhoto(null);
+      setBusy(false);
+    }
   }
 
   async function recognize() {
@@ -219,13 +243,40 @@ export default function RecognitionScreen() {
           </Pressable>
         </View>
       </View>
-      </MotionEntry>{showCamera && <CapturePhoto onSelect={prepareImage} onClose={() => setShowCamera(false)} />}
+      </MotionEntry>{showCamera && <CapturePhoto onSelect={selectPhoto} onClose={() => setShowCamera(false)} />}
       {uri && (
         <Image
           source={{ uri }}
           contentFit="contain"
           style={styles.preview}
           accessibilityLabel="Ảnh đã chọn để nhận diện"
+        />
+      )}
+      {uri && (
+        <View style={styles.adjust}>
+          <Pressable
+            accessibilityRole="button"
+            style={[styles.secondary, busy && { opacity: 0.45 }]}
+            disabled={busy}
+            onPress={() => void openCropper()}
+          >
+            <Ionicons name="crop-outline" size={20} color={tokens.accent} />
+            <Text style={styles.secondaryText}>Cắt và phóng to ảnh</Text>
+          </Pressable>
+          <Text style={styles.helper}>
+            {cropView
+              ? "Đang dùng vùng ảnh bạn đã chọn."
+              : "Chọn riêng vùng có địa danh để AI nhận diện rõ hơn."}
+          </Text>
+        </View>
+      )}
+      {cropPhoto && (
+        <ImageCropper
+          photo={cropPhoto}
+          view={cropView}
+          busy={busy}
+          onApply={(rect, view) => void applyCrop(rect, view)}
+          onClose={() => setCropPhoto(null)}
         />
       )}
       {uri && (
@@ -413,6 +464,7 @@ const makeStyles = (t: TravelThemeTokens) => StyleSheet.create({
     borderRadius: 16,
     backgroundColor: t.surfaceAlt,
   },
+  adjust: { gap: 8 },
   permission: { flexDirection: "row", alignItems: "center", gap: 12 },
   permissionText: { flex: 1, color: t.inkMuted, lineHeight: 23 },
   result: { padding: 20, backgroundColor: t.surface, borderRadius: 16, gap: 12 },

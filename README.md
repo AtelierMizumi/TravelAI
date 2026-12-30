@@ -2,7 +2,7 @@
 
 Người dùng tải ảnh lên, hệ thống nhận diện địa danh (Google Cloud Vision, có thể kết hợp mô hình nội bộ tùy chọn), hiển thị mô tả, tọa độ, độ tin cậy, rồi gợi ý tour và khách sạn **cùng tỉnh** để đặt chỗ. Ngoài ra có bảng tin cộng đồng, nhắn tin thời gian thực, đánh giá và khu quản trị.
 
-- **Bản chạy công khai:** https://travelai.minhthuan.dev
+- **Bản chạy công khai:** đã dừng ngày 31/12/2026 sau khi hoàn thành đồ án; chạy lại theo phần cài đặt bên dưới.
 - **Bản cài Android (APK):** [GitHub Releases (mới nhất)](https://github.com/AtelierMizumi/TravelAI/releases/latest)
 - **Bảng công việc:** [GitHub Project #2](https://github.com/users/AtelierMizumi/projects/2)
 - **Đồ án môn:** Phát triển ứng dụng di động đa nền tảng, Quản trị dự án phần mềm; nhóm 3 kỹ sư (xem mục "Đội ngũ").
@@ -35,7 +35,7 @@ Bản v1 (React/Vite + `services/core` + `services/ai`) đã được đóng bă
 ### Phân hệ khách hàng
 
 - Đăng ký, đăng nhập, đăng xuất, quên mật khẩu bằng mã gửi qua email, hồ sơ và ảnh đại diện.
-- Nhận diện địa danh từ ảnh chụp hoặc ảnh tải lên, kèm độ tin cậy và gợi ý dịch vụ cùng tỉnh.
+- Nhận diện địa danh từ ảnh chụp hoặc ảnh tải lên, có thể cắt và phóng to vùng cần nhận diện, kèm độ tin cậy và gợi ý dịch vụ cùng tỉnh.
 - Khám phá địa danh, tour, khách sạn; đánh giá 1–5 sao.
 - Đặt tour và khách sạn, thanh toán **mô phỏng**, xem lịch sử, đổi lịch và hủy chuyến.
 - Gói VIP và quảng cáo tài trợ (mô phỏng).
@@ -60,7 +60,7 @@ Bản v1 (React/Vite + `services/core` + `services/ai`) đã được đóng bă
 
 ## Cách dùng thử
 
-- **Web:** mở https://travelai.minhthuan.dev.
+- **Web:** bản công khai đã dừng; dựng stack local theo hướng dẫn bên dưới.
 - **Android:** tải file APK ở [GitHub Releases](https://github.com/AtelierMizumi/TravelAI/releases/latest), mở file trên điện thoại và cho phép cài từ nguồn này.
 - **Windows, Linux:** tải bản `.exe`/`.zip` hoặc `.AppImage`/`.deb` ở cùng trang Releases.
 - **Máy cá nhân:** làm theo mục dưới.
